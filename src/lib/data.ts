@@ -1,0 +1,9 @@
+export type Listing = { id:string; title:string; summary:string; category:string; stage:string; location:string; owner:string; verified:boolean; promoted?:boolean; needs:string[]; amount?:string };
+export const sampleListings: Listing[] = [
+{id:"farm-market",title:"Farm-to-restaurant marketplace",summary:"Connects local farmers directly with restaurants. Needs a co-founder and investor.",category:"Agriculture",stage:"Idea stage",location:"Oyo State",owner:"Amaka O.",verified:true,promoted:true,needs:["Investment","Co-founder","Agriculture experience"]},
+{id:"school-fees",title:"School fees payment app",summary:"A simpler way for families to plan and pay school fees. Seeking mentorship and a developer.",category:"Education",stage:"Early stage",location:"Lagos",owner:"Chidi N.",verified:true,needs:["Mentorship","Developer"]},
+{id:"cold-chain",title:"Cold-chain delivery for fish sellers",summary:"Reliable chilled delivery for independent fish sellers and markets.",category:"Logistics",stage:"Idea stage",location:"Oyo State",owner:"Bola K.",verified:false,needs:["Operations partner","Equipment"]},
+{id:"solar-kiosk",title:"Solar kiosks for market traders",summary:"Affordable solar-powered charging and services for busy market areas.",category:"Energy",stage:"Early stage",location:"Lagos",owner:"Sade F.",verified:true,needs:["Equipment","Mentorship"]},
+{id:"food-prep",title:"Local food-prep subscription",summary:"Weekly prepared ingredients sourced from local food producers.",category:"Food",stage:"Established",location:"Abuja",owner:"Emeka U.",verified:true,needs:["Investment","Operations"]},
+{id:"artisan-savings",title:"Micro-savings tool for artisans",summary:"A practical savings and cash-flow tool designed around informal work.",category:"Technology",stage:"Idea stage",location:"Lagos",owner:"Ife A.",verified:false,needs:["Designer","Marketer"]}
+];

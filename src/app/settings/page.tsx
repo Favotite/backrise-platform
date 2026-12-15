@@ -1,0 +1,1 @@
+import Link from "next/link";export default function Settings(){return <div className="page-wrap"><h1 className="page-title">Account settings</h1><p className="muted">Manage your account and privacy preferences.</p><div className="panel" style={{maxWidth:700,marginTop:22}}>Sign in to manage your account. <Link href="/login">Sign in</Link></div></div>}

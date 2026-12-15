@@ -1,0 +1,1 @@
+export default function Notifications(){return <div className="page-wrap"><h1 className="page-title">Notifications</h1><div className="empty-state" style={{marginTop:24}}>You're all caught up.</div></div>}

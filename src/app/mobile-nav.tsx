@@ -1,0 +1,1 @@
+"use client";import Link from "next/link";export default function MobileNav(){return <nav className="mobile-nav"><Link href="/">Home</Link><Link href="/discover">Discover</Link><Link href="/post">Post</Link><Link href="/messages">Messages</Link><Link href="/profile">Profile</Link></nav>}

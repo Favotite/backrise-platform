@@ -1,0 +1,1 @@
+import Link from "next/link";export default function NotFound(){return <div className="page-wrap"><h1 className="page-title">We couldn't find that page</h1><p className="muted">The link may be out of date or the page may have moved.</p><Link className="button button-dark" href="/">Back to home</Link></div>}
