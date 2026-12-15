@@ -1,13 +1,16 @@
 
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 
 function PostForm() {
   const params = useSearchParams();
   const offer = params.get("type") === "offer";
+
+  const [industry, setIndustry] = useState("");
+  const [customIndustry, setCustomIndustry] = useState("");
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -38,16 +41,41 @@ function PostForm() {
         />
 
         <label htmlFor="industry">Industry</label>
-        <select id="industry" className="field" required>
+        <select
+          id="industry"
+          className="field"
+          required
+          value={industry}
+          onChange={(event) => {
+            setIndustry(event.target.value);
+            if (event.target.value !== "Other") {
+              setCustomIndustry("");
+            }
+          }}
+        >
           <option value="">Select an industry</option>
-          <option>Agriculture</option>
-          <option>Technology</option>
-          <option>Education</option>
-          <option>Energy</option>
-          <option>Logistics</option>
-          <option>Food</option>
-          <option>Other</option>
+          <option value="Agriculture">Agriculture</option>
+          <option value="Technology">Technology</option>
+          <option value="Education">Education</option>
+          <option value="Energy">Energy</option>
+          <option value="Logistics">Logistics</option>
+          <option value="Food">Food</option>
+          <option value="Other">Other</option>
         </select>
+
+        {industry === "Other" && (
+          <>
+            <label htmlFor="customIndustry">Specify your industry</label>
+            <input
+              id="customIndustry"
+              className="field"
+              required
+              value={customIndustry}
+              onChange={(event) => setCustomIndustry(event.target.value)}
+              placeholder="Enter your industry"
+            />
+          </>
+        )}
 
         <label htmlFor="stage">Business stage</label>
         <select id="stage" className="field" required>

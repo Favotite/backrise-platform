@@ -8,7 +8,7 @@ export default function Home() {
       {/* Hero */}
       <section className="hero">
         <div>
-          <span className="eyebrow">BUILT FOR NIGERIA</span>
+          <span className="eyebrow">BUILT FOR GLOBAL CONNECTIONS</span>
 
           <h1>
             Ideas meet capital.
@@ -18,7 +18,8 @@ export default function Home() {
 
           <p>
             Publish your idea, or offer your money, skills and experience.
-            Find serious people, request a connection and talk privately.
+            Connect with founders, investors and collaborators across
+            borders. Request a connection and talk privately.
           </p>
 
           <div className="hero-actions">
@@ -98,8 +99,9 @@ export default function Home() {
             <h3>I&apos;m Looking to Invest / Support</h3>
 
             <p>
-              Say what you are looking for: industries, stages, ranges, and
-              how you can contribute money, skills, equipment or mentorship.
+              Say what you are looking for: industries, stages, investment
+              ranges, and how you can contribute money, skills, equipment or
+              mentorship.
             </p>
 
             <Link
@@ -117,7 +119,7 @@ export default function Home() {
         <div className="section-heading">
           <div>
             <h2>How Backrise works</h2>
-            <p>A straightforward way to meet the right people.</p>
+            <p>A straightforward way to meet the right people, wherever they are.</p>
           </div>
         </div>
 
@@ -233,7 +235,7 @@ export default function Home() {
 
             <p>
               An administrator reviews your identity before a badge is
-              issued.
+              issued. Pricing may vary by country.
             </p>
 
             <Link
@@ -254,7 +256,7 @@ export default function Home() {
 
             <p>
               Optional, 7 days of promoted placement. Visibility, not a
-              funding guarantee.
+              funding guarantee. Pricing may vary by country.
             </p>
 
             <Link
