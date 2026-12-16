@@ -1,12 +1,49 @@
 
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { sampleListings } from "@/lib/data";
+import ConnectionRequestForm from "./ConnectionRequestForm";
+import { createSupabaseServerClient } from "@/lib/supabase-server";
 
-export function generateStaticParams() {
-  return sampleListings.map((listing) => ({
-    id: listing.id,
-  }));
+export const dynamic = "force-dynamic";
+
+type ListingRow = {
+  id: string;
+  owner_id: string;
+  kind: string;
+  title: string;
+  summary: string;
+  category: string;
+  stage: string | null;
+  location: string | null;
+  support_needed: string[] | string | null;
+  published: boolean;
+  full_access: boolean;
+};
+
+type ProtectedDetails = {
+  protected_description: string | null;
+  funding_target: number | null;
+  funding_currency: string | null;
+  business_model: string | null;
+  traction: string | null;
+  additional_information: string | null;
+};
+
+type PrivateDetails = {
+  private_description: string | null;
+  document_paths: string[] | null;
+};
+
+function getNeeds(value: ListingRow["support_needed"]): string[] {
+  if (Array.isArray(value)) {
+    return value.filter((item) => typeof item === "string");
+  }
+
+  if (typeof value === "string" && value.trim()) {
+    return value.split(",").map((item) => item.trim()).filter(Boolean);
+  }
+
+  return [];
 }
 
 export default async function Listing({
@@ -16,10 +53,130 @@ export default async function Listing({
 }) {
   const { id } = await params;
 
-  const item = sampleListings.find((listing) => listing.id === id);
+  let supabase;
 
-  if (!item) {
-    notFound();
+  try {
+    supabase = await createSupabaseServerClient();
+  } catch (error) {
+    console.error("Supabase client error:", error);
+
+    return (
+      <div className="page-wrap">
+        <div className="empty-state">
+          <h2>Unable to load this opportunity</h2>
+          <p className="muted">The database connection is not configured.</p>
+        </div>
+      </div>
+    );
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const { data, error } = await supabase.rpc("get_listing_details", {
+    p_listing_id: id,
+  });
+
+  if (error) {
+    console.error("Listing retrieval error:", error);
+
+    return (
+      <div className="page-wrap">
+        <div className="empty-state">
+          <h2>Unable to load this opportunity</h2>
+          <p className="muted">
+            Something went wrong while loading this listing. Please try again.
+          </p>
+          <Link className="button button-outline" href="/discover">
+            Back to Discover
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const item = (Array.isArray(data) ? data[0] : data) as ListingRow | null;
+
+  if (!item) notFound();
+
+  const isOwner = Boolean(user && user.id === item.owner_id);
+  const hasFullAccess = isOwner || item.full_access === true;
+
+  // Record a view for signed-in visitors, excluding the owner.
+  if (user && !isOwner) {
+    const { error: viewError } = await supabase.rpc("record_listing_view", {
+      p_listing_id: item.id,
+    });
+
+    if (viewError) {
+      console.error("Listing view recording error:", viewError);
+    }
+  }
+
+  // Only the listing owner can retrieve the view count.
+  let totalViews = 0;
+
+  if (isOwner) {
+    const { count, error: countError } = await supabase
+      .from("listing_views")
+      .select("id", { count: "exact", head: true })
+      .eq("listing_id", item.id);
+
+    if (countError) {
+      console.error("Listing view count error:", countError);
+    } else {
+      totalViews = count ?? 0;
+    }
+  }
+
+  const [{ data: profile }, { data: verificationStatus }] =
+    await Promise.all([
+      supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", item.owner_id)
+        .maybeSingle(),
+
+      supabase.rpc("is_user_verified", {
+        target_user_id: item.owner_id,
+      }),
+    ]);
+
+  const owner = profile?.full_name?.trim() || "Backrise member";
+  const ownerIsVerified = verificationStatus === true;
+
+  const needs = hasFullAccess ? getNeeds(item.support_needed) : [];
+
+  let protectedDetails: ProtectedDetails | null = null;
+  let privateDetails: PrivateDetails | null = null;
+
+  if (hasFullAccess) {
+    const { data: protectedData, error: protectedError } = await supabase
+      .from("listing_protected_details")
+      .select(
+        "protected_description, funding_target, funding_currency, business_model, traction, additional_information"
+      )
+      .eq("listing_id", item.id)
+      .maybeSingle();
+
+    if (protectedError) {
+      console.error("Protected details error:", protectedError);
+    } else {
+      protectedDetails = protectedData as ProtectedDetails | null;
+    }
+
+    const { data: privateData, error: privateError } = await supabase
+      .from("listing_private_details")
+      .select("private_description, document_paths")
+      .eq("listing_id", item.id)
+      .maybeSingle();
+
+    if (privateError) {
+      console.error("Private details error:", privateError);
+    } else {
+      privateDetails = privateData as PrivateDetails | null;
+    }
   }
 
   return (
@@ -33,86 +190,244 @@ export default async function Listing({
 
           <div style={{ marginTop: 18 }}>
             <span className="tag">{item.category}</span>
-            <span className="tag">{item.stage}</span>
-            <span className="tag">{item.location}</span>
+
+            {item.stage && <span className="tag">{item.stage}</span>}
+
+            <span className="tag">
+              {item.location || "Location not specified"}
+            </span>
 
             <h1 className="page-title" style={{ marginTop: 12 }}>
               {item.title}
             </h1>
 
             <b>
-              {item.owner} ·{" "}
+              {owner} ·{" "}
               <span className="verified">
-                {item.verified ? "✓ Verified" : "Not verified"}
+                {ownerIsVerified ? "✓ Verified" : "Not verified"}
               </span>
             </b>
+
+            {isOwner && (
+              <p className="muted" style={{ marginTop: 8 }}>
+                This is your listing. You have full access to your own details.
+              </p>
+            )}
           </div>
 
           <article className="panel" style={{ marginTop: 20 }}>
-            <h3>The idea</h3>
+            <h3>
+              {hasFullAccess ? "Full listing description" : "Public preview"}
+            </h3>
+
             <p>{item.summary}</p>
 
-            <h4>What I need</h4>
+            {hasFullAccess ? (
+              <>
+                <h4>What I need</h4>
 
-            {item.needs.map((need) => (
-              <span className="tag" key={need}>
-                {need}
-              </span>
-            ))}
+                {needs.length > 0 ? (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    {needs.map((need) => (
+                      <span className="tag" key={need}>
+                        {need}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="muted">
+                    No specific support requirements listed.
+                  </p>
+                )}
+              </>
+            ) : (
+              <div className="notice" style={{ marginTop: 16 }}>
+                <b>Some opportunity details are protected.</b>
 
-            <h4>Preferred arrangement</h4>
-            <p className="muted">
-              Open to discussing a mutually agreed partnership. Specific
-              business details are shared only through approved access.
-            </p>
+                <p className="muted">
+                  Protected information is available to verified members after
+                  the listing owner accepts their connection request.
+                </p>
+
+                {!user && (
+                  <>
+                    <p className="muted">
+                      Creating an account and signing in are free. Identity
+                      verification is only required for verified-member
+                      privileges.
+                    </p>
+
+                    <Link
+                      href="/login"
+                      className="button button-outline"
+                      style={{ marginTop: 12 }}
+                    >
+                      Sign in or create an account
+                    </Link>
+                  </>
+                )}
+
+                {user && (
+                  <p className="muted">
+                    You are signed in. Send a connection request to seek
+                    approved access.
+                  </p>
+                )}
+              </div>
+            )}
           </article>
 
           <article className="panel">
             <h3>Protected details · Level 2</h3>
 
-            <p className="muted">
-              Business model, early numbers and technical plan. Access is
-              available to verified members after the owner approves.
-            </p>
+            {hasFullAccess ? (
+              protectedDetails ? (
+                <>
+                  {protectedDetails.protected_description && (
+                    <>
+                      <h4>Additional description</h4>
+                      <p>{protectedDetails.protected_description}</p>
+                    </>
+                  )}
 
-            <Link className="button button-outline" href="/login">
-              Request access
-            </Link>
+                  {protectedDetails.funding_target !== null && (
+                    <p>
+                      <b>Funding target:</b>{" "}
+                      {protectedDetails.funding_currency || "NGN"}{" "}
+                      {Number(
+                        protectedDetails.funding_target
+                      ).toLocaleString()}
+                    </p>
+                  )}
+
+                  {protectedDetails.business_model && (
+                    <>
+                      <h4>Business model</h4>
+                      <p>{protectedDetails.business_model}</p>
+                    </>
+                  )}
+
+                  {protectedDetails.traction && (
+                    <>
+                      <h4>Traction</h4>
+                      <p>{protectedDetails.traction}</p>
+                    </>
+                  )}
+
+                  {protectedDetails.additional_information && (
+                    <>
+                      <h4>Additional information</h4>
+                      <p>{protectedDetails.additional_information}</p>
+                    </>
+                  )}
+
+                  {!protectedDetails.protected_description &&
+                    protectedDetails.funding_target === null &&
+                    !protectedDetails.business_model &&
+                    !protectedDetails.traction &&
+                    !protectedDetails.additional_information && (
+                      <p className="muted">
+                        No additional protected information has been added.
+                      </p>
+                    )}
+                </>
+              ) : (
+                <p className="muted">
+                  You have access, but no additional protected details have
+                  been saved for this listing.
+                </p>
+              )
+            ) : (
+              <p className="muted">
+                Business models, early numbers and technical plans are
+                available to verified members after the listing owner approves
+                access.
+              </p>
+            )}
+          </article>
+
+          <article className="panel">
+            <h3>Private details · Level 3</h3>
+
+            {isOwner && privateDetails ? (
+              <>
+                {privateDetails.private_description && (
+                  <p>{privateDetails.private_description}</p>
+                )}
+
+                {privateDetails.document_paths &&
+                  privateDetails.document_paths.length > 0 && (
+                    <p className="muted">
+                      {privateDetails.document_paths.length} private document
+                      path(s) saved.
+                    </p>
+                  )}
+
+                {!privateDetails.private_description &&
+                  (!privateDetails.document_paths ||
+                    privateDetails.document_paths.length === 0) && (
+                    <p className="muted">
+                      No private details have been added yet.
+                    </p>
+                  )}
+              </>
+            ) : (
+              <p className="muted">
+                Private business plans and documents are reserved for
+                authorized connections.
+              </p>
+            )}
           </article>
         </section>
 
         <aside>
+          {isOwner && (
+            <article className="panel">
+              <h3>Listing performance</h3>
+
+              <p
+                style={{
+                  fontSize: 32,
+                  fontWeight: 700,
+                  margin: "12px 0 4px",
+                }}
+              >
+                {totalViews.toLocaleString()}
+              </p>
+
+              <p className="muted">Views in total</p>
+
+              <small className="muted">
+                Counts signed-in visitors, excluding your own visits. Each
+                visitor is counted once every 24 hours.
+              </small>
+            </article>
+          )}
+
           <article className="panel">
-            <h3>Request a connection</h3>
+            <h3>{isOwner ? "Your opportunity" : "Request a connection"}</h3>
 
-            <p className="muted">
-              Introduce yourself in a few lines. The listing owner decides
-              whether to accept.
-            </p>
-
-            <textarea
-              className="field"
-              rows={5}
-              placeholder="Tell them why you'd like to connect…"
-            />
-
-            <Link
-              href="/login"
-              className="button button-teal"
-              style={{ width: "100%", marginTop: 12 }}
-            >
-              Sign in to send request
-            </Link>
+            {isOwner ? (
+              <p className="muted">
+                You are the owner of this opportunity. You can manage your
+                listing from your account.
+              </p>
+            ) : (
+              <ConnectionRequestForm
+                listingId={item.id}
+                ownerId={item.owner_id}
+              />
+            )}
 
             <small className="muted">
-              Sending a request does not unlock protected information.
+              A connection request does not guarantee funding or investment.
             </small>
           </article>
 
           <div className="notice">
-            <b>Stay safe.</b> A verified badge confirms identity only. It
-            does not guarantee honesty, financial capacity or investment
-            returns. Do your own due diligence.
+            <b>Stay safe.</b> A verified badge confirms identity only. It does
+            not guarantee honesty, financial capacity or investment returns.
+            Do your own due diligence.
           </div>
         </aside>
       </div>

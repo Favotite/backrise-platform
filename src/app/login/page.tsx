@@ -24,9 +24,15 @@ export default function Login() {
         return;
       }
 
-      const { data } = await supabase.auth.getSession();
+      const { data, error } = await supabase.auth.getSession();
 
       if (!active) return;
+
+      console.log("LOGIN PAGE SESSION CHECK:", {
+        hasSession: !!data.session,
+        hasUser: !!data.session?.user,
+        error: error?.message ?? null,
+      });
 
       if (data.session) {
         router.replace("/discover");
@@ -35,7 +41,7 @@ export default function Login() {
       }
     }
 
-    checkSession();
+    void checkSession();
 
     return () => {
       active = false;
@@ -54,9 +60,15 @@ export default function Login() {
     setBusy(true);
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({
+      const { data, error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
+      });
+
+      console.log("BACKRISE LOGIN CHECK:", {
+        hasSession: !!data?.session,
+        hasUser: !!data?.user,
+        error: error?.message ?? null,
       });
 
       if (error) {
@@ -68,10 +80,28 @@ export default function Login() {
         return;
       }
 
+      const { data: sessionCheck, error: sessionError } =
+        await supabase.auth.getSession();
+
+      console.log("BACKRISE SESSION CHECK:", {
+        hasSession: !!sessionCheck.session,
+        hasUser: !!sessionCheck.session?.user,
+        error: sessionError?.message ?? null,
+      });
+
+      if (!sessionCheck.session) {
+        setMessage(
+          "Your credentials were accepted, but your session could not be saved. Please try again."
+        );
+        return;
+      }
+
       router.replace("/discover");
       router.refresh();
-    } catch {
-      setMessage("Something went wrong. Please try again.");
+    } catch (error) {
+      console.error("BACKRISE LOGIN EXCEPTION:", error);
+
+      setMessage("Something went wrong during sign-in. Please try again.");
     } finally {
       setBusy(false);
     }
