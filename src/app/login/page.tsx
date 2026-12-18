@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { Eye, EyeOff } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 export default function Login() {
@@ -11,6 +12,7 @@ export default function Login() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
@@ -53,7 +55,9 @@ export default function Login() {
     setMessage("");
 
     if (!supabase) {
-      setMessage("Account sign-in is temporarily unavailable. Please check the Supabase configuration.");
+      setMessage(
+        "Account sign-in is temporarily unavailable. Please check the Supabase configuration."
+      );
       return;
     }
 
@@ -73,7 +77,9 @@ export default function Login() {
 
       if (error) {
         if (error.message.toLowerCase().includes("email not confirmed")) {
-          setMessage("Please confirm your email address before signing in. This is separate from Backrise identity verification.");
+          setMessage(
+            "Please confirm your email address before signing in. This is separate from Backrise identity verification."
+          );
         } else {
           setMessage(error.message);
         }
@@ -100,7 +106,6 @@ export default function Login() {
       router.refresh();
     } catch (error) {
       console.error("BACKRISE LOGIN EXCEPTION:", error);
-
       setMessage("Something went wrong during sign-in. Please try again.");
     } finally {
       setBusy(false);
@@ -140,16 +145,44 @@ export default function Login() {
         />
 
         <label htmlFor="password">Password</label>
-        <input
-          id="password"
-          className="field"
-          type="password"
-          autoComplete="current-password"
-          placeholder="Enter your password"
-          required
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
+
+        <div style={{ position: "relative", width: "100%" }}>
+          <input
+            id="password"
+            className="field"
+            type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
+            placeholder="Enter your password"
+            required
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            style={{ paddingRight: "48px" }}
+          />
+
+          <button
+            type="button"
+            onClick={() => setShowPassword((current) => !current)}
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            aria-pressed={showPassword}
+            title={showPassword ? "Hide password" : "Show password"}
+            style={{
+              position: "absolute",
+              right: "12px",
+              top: "50%",
+              transform: "translateY(-50%)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              background: "transparent",
+              border: "none",
+              padding: "6px",
+              cursor: "pointer",
+              color: "inherit",
+            }}
+          >
+            {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
+          </button>
+        </div>
 
         <p className="muted" style={{ textAlign: "right", marginTop: "-8px" }}>
           <Link href="/forgot-password">Forgot password?</Link>
