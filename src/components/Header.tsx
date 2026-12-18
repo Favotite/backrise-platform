@@ -10,46 +10,70 @@ export default function Header() {
   const [checkingSession, setCheckingSession] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [isVerified, setIsVerified] = useState(false);
 
   useEffect(() => {
-    const client = supabase;
-
-    if (!client) {
+    if (!supabase) {
       setCheckingSession(false);
       return;
     }
 
+    // Keep a safely narrowed client reference for nested functions.
+    const client = supabase as NonNullable<typeof supabase>;
+
     let mounted = true;
     let activeUserId: string | null = null;
 
-    async function loadUnreadCount(userId: string | null) {
+    async function loadUserData(userId: string | null) {
       if (!mounted || activeUserId === userId) return;
 
       activeUserId = userId;
 
       if (!userId) {
         setUnreadCount(0);
+        setIsVerified(false);
         return;
       }
 
-      const { count, error } = await client!
-        .from("notifications")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
-        .is("read_at", null);
+      const [
+        { count, error: notificationError },
+        { data: verificationStatus, error: verificationError },
+      ] = await Promise.all([
+        client
+          .from("notifications")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", userId)
+          .is("read_at", null),
+
+        client.rpc("is_user_verified", {
+          target_user_id: userId,
+        }),
+      ]);
 
       if (!mounted || activeUserId !== userId) return;
 
-      if (error) {
-        console.error("Header notifications error:", error.message);
-        return;
+      if (notificationError) {
+        console.error(
+          "Header notifications error:",
+          notificationError.message
+        );
+      } else {
+        setUnreadCount(count ?? 0);
       }
 
-      setUnreadCount(count ?? 0);
+      if (verificationError) {
+        console.error(
+          "Header verification check error:",
+          verificationError.message
+        );
+        setIsVerified(false);
+      } else {
+        setIsVerified(verificationStatus === true);
+      }
     }
 
     async function checkSession() {
-      const { data, error } = await client!.auth.getSession();
+      const { data, error } = await client.auth.getSession();
 
       if (!mounted) return;
 
@@ -60,7 +84,7 @@ export default function Header() {
       setSignedIn(!!data.session);
       setCheckingSession(false);
 
-      void loadUnreadCount(data.session?.user.id ?? null);
+      void loadUserData(data.session?.user.id ?? null);
     }
 
     void checkSession();
@@ -75,7 +99,7 @@ export default function Header() {
 
       queueMicrotask(() => {
         if (mounted) {
-          void loadUnreadCount(session?.user.id ?? null);
+          void loadUserData(session?.user.id ?? null);
         }
       });
     });
@@ -91,6 +115,7 @@ export default function Header() {
     return () => {
       mounted = false;
       subscription.unsubscribe();
+
       document.removeEventListener(
         "visibilitychange",
         handleVisibilityChange
@@ -99,11 +124,13 @@ export default function Header() {
   }, []);
 
   async function handleSignOut() {
-    if (!supabase || signingOut) return;
+    const client = supabase;
+
+    if (!client || signingOut) return;
 
     setSigningOut(true);
 
-    const { error } = await supabase.auth.signOut();
+    const { error } = await client.auth.signOut();
 
     if (error) {
       console.error("Sign out error:", error.message);
@@ -114,6 +141,7 @@ export default function Header() {
 
     setSignedIn(false);
     setUnreadCount(0);
+    setIsVerified(false);
     setSigningOut(false);
 
     window.location.href = "/";
@@ -144,13 +172,23 @@ export default function Header() {
 
             <Link href="/messages">Messages</Link>
 
-            <Link href="/notifications" className="notification-nav-link">
+            <Link
+              href="/notifications"
+              className="notification-nav-link"
+            >
               Notifications
               {unreadCount > 0 && (
                 <span className="notification-badge">
                   {unreadCount > 99 ? "99+" : unreadCount}
                 </span>
               )}
+            </Link>
+
+            <Link
+              href="/verification"
+              className={isVerified ? "verified" : "signin"}
+            >
+              {isVerified ? "✓ Verified" : "Get Verified"}
             </Link>
           </>
         )}

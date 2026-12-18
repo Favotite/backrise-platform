@@ -2,13 +2,24 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  ArrowUpRight,
+  Check,
+  MapPin,
+  ShieldCheck,
+  Sparkles,
+  UserRound,
+} from "lucide-react";
+import styles from "./page.module.css";
 import { supabase } from "@/lib/supabase";
 
 export default function Profile() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [messageType, setMessageType] = useState<"success" | "error">("success");
+
   const [userId, setUserId] = useState("");
   const [email, setEmail] = useState("");
   const [fullName, setFullName] = useState("");
@@ -22,11 +33,15 @@ export default function Profile() {
     async function loadProfile() {
       if (!supabase) {
         setMessage("Supabase is not configured. Please try again later.");
+        setMessageType("error");
         setLoading(false);
         return;
       }
 
-      const { data: { user }, error } = await supabase.auth.getUser();
+      const {
+        data: { user },
+        error,
+      } = await supabase.auth.getUser();
 
       if (error || !user) {
         setLoading(false);
@@ -49,11 +64,53 @@ export default function Profile() {
     loadProfile();
   }, []);
 
+  const initials = useMemo(() => {
+    const name = fullName.trim();
+    if (!name) return "ME";
+
+    return name
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join("")
+      .toUpperCase();
+  }, [fullName]);
+
+  const roleList = roles
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  const skillList = skills
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  const completionItems = [
+    Boolean(fullName.trim()),
+    Boolean(headline.trim()),
+    Boolean(bio.trim()),
+    Boolean(location.trim()),
+    roleList.length > 0,
+    skillList.length > 0,
+  ];
+
+  const completion = Math.round(
+    (completionItems.filter(Boolean).length / completionItems.length) * 100
+  );
+
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     if (!supabase) {
       setMessage("Supabase is not configured.");
+      setMessageType("error");
+      return;
+    }
+
+    if (fullName.trim().length < 2) {
+      setMessage("Please enter your full name.");
+      setMessageType("error");
       return;
     }
 
@@ -72,130 +129,295 @@ export default function Profile() {
     });
 
     setSaving(false);
-    setMessage(
-      error ? error.message : "Your profile has been updated successfully."
-    );
+
+    if (error) {
+      setMessage(error.message);
+      setMessageType("error");
+      return;
+    }
+
+    setMessage("Your profile has been saved successfully.");
+    setMessageType("success");
   }
 
   if (loading) {
     return (
-      <div className="page-wrap">
-        <p className="muted">Loading profile...</p>
-      </div>
+      <main className={styles.page}>
+        <div className={styles.loading}>
+          <div className={styles.spinner} />
+          <p>Preparing your profile...</p>
+        </div>
+      </main>
     );
   }
 
   if (!userId) {
     return (
-      <div className="page-wrap">
-        <h1 className="page-title">Your profile</h1>
-        <p className="muted">
-          {message || "Sign in to create and manage your Backrise profile."}
-        </p>
-        <div className="panel" style={{ maxWidth: 700, marginTop: 22 }}>
-          <Link className="button button-dark" href="/login">
-            Sign in
+      <main className={styles.page}>
+        <div className={styles.loginCard}>
+          <div className={styles.avatar}>
+            <UserRound size={30} />
+          </div>
+          <h1>Your professional profile</h1>
+          <p>Sign in to introduce yourself to the Backrise community.</p>
+          <Link href="/login" className={styles.primaryButton}>
+            Sign in <ArrowUpRight size={17} />
           </Link>
         </div>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="page-wrap">
-      <h1 className="page-title">Your profile</h1>
-      <p className="muted">
-        Introduce yourself, share your experience and choose the roles you want
-        to be discovered for.
-      </p>
+    <main className={styles.page}>
+      <div className={styles.container}>
+        <header className={styles.heading}>
+          <div>
+            <div className={styles.eyebrow}>
+              <Sparkles size={15} /> YOUR BACKRISE IDENTITY
+            </div>
+            <h1>My profile</h1>
+            <p>
+              Make a strong first impression. Tell people what you do,
+              what you know and what you are looking for.
+            </p>
+          </div>
 
-      <form
-        onSubmit={saveProfile}
-        className="panel"
-        style={{ maxWidth: 700, marginTop: 22, display: "grid", gap: 16 }}
-      >
-        <div>
-          <label className="field-label">Email address</label>
-          <input className="input" value={email} disabled />
-          <p className="muted" style={{ fontSize: 12 }}>
-            Your account email address.
-          </p>
+          <div className={styles.completion}>
+            <span>PROFILE COMPLETION</span>
+            <strong>{completion}%</strong>
+            <div className={styles.progressTrack}>
+              <div
+                className={styles.progressFill}
+                style={{ width: `${completion}%` }}
+              />
+            </div>
+          </div>
+        </header>
+
+        <div className={styles.layout}>
+          <aside className={styles.sidebar}>
+            <section className={styles.profileCard}>
+              <div className={styles.cover}>
+                <span>BACKRISE</span>
+              </div>
+
+              <div className={styles.avatarWrap}>
+                <div className={styles.avatarLarge}>{initials}</div>
+              </div>
+
+              <div className={styles.identity}>
+                <h2>{fullName || "Your name"}</h2>
+                <p>{headline || "Your professional headline"}</p>
+
+                {location && (
+                  <span className={styles.location}>
+                    <MapPin size={14} /> {location}
+                  </span>
+                )}
+              </div>
+
+              <div className={styles.cardDivider} />
+
+              <div className={styles.profileStats}>
+                <div>
+                  <strong>{roleList.length}</strong>
+                  <span>Roles</span>
+                </div>
+                <div>
+                  <strong>{skillList.length}</strong>
+                  <span>Skills</span>
+                </div>
+              </div>
+
+              <div className={styles.previewLabel}>
+                <ShieldCheck size={15} />
+                Profile preview
+              </div>
+            </section>
+
+            <section className={styles.tipCard}>
+              <div className={styles.tipIcon}>
+                <Sparkles size={18} />
+              </div>
+              <h3>Make your profile count</h3>
+              <p>
+                A clear introduction and relevant skills help other
+                members understand how they could work with you.
+              </p>
+            </section>
+          </aside>
+
+          <section className={styles.editor}>
+            <form onSubmit={saveProfile}>
+              <div className={styles.section}>
+                <div className={styles.sectionHeading}>
+                  <div>
+                    <span className={styles.sectionNumber}>01</span>
+                    <h2>Personal information</h2>
+                    <p>Start with the basics.</p>
+                  </div>
+                </div>
+
+                <div className={styles.formGrid}>
+                  <div className={styles.fullWidth}>
+                    <label htmlFor="fullName">Full name</label>
+                    <input
+                      id="fullName"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="Your full name"
+                      autoComplete="name"
+                      maxLength={100}
+                      required
+                    />
+                  </div>
+
+                  <div className={styles.fullWidth}>
+                    <label htmlFor="email">Email address</label>
+                    <input
+                      id="email"
+                      value={email}
+                      disabled
+                      className={styles.disabledInput}
+                    />
+                    <small>Your registered account email.</small>
+                  </div>
+
+                  <div className={styles.fullWidth}>
+                    <label htmlFor="location">Location</label>
+                    <input
+                      id="location"
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                      placeholder="e.g. Lagos, Nigeria"
+                      maxLength={100}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className={styles.section}>
+                <div className={styles.sectionHeading}>
+                  <div>
+                    <span className={styles.sectionNumber}>02</span>
+                    <h2>Professional introduction</h2>
+                    <p>Give people a reason to connect with you.</p>
+                  </div>
+                </div>
+
+                <div className={styles.formGrid}>
+                  <div className={styles.fullWidth}>
+                    <label htmlFor="headline">Professional headline</label>
+                    <input
+                      id="headline"
+                      value={headline}
+                      onChange={(e) => setHeadline(e.target.value)}
+                      placeholder="e.g. Startup Founder | Product Designer"
+                      maxLength={120}
+                    />
+                    <small>
+                      A short description that appears beneath your name.
+                    </small>
+                  </div>
+
+                  <div className={styles.fullWidth}>
+                    <label htmlFor="bio">About you</label>
+                    <textarea
+                      id="bio"
+                      value={bio}
+                      onChange={(e) => setBio(e.target.value)}
+                      placeholder="Share your background, experience, interests and what motivates you..."
+                      rows={6}
+                      maxLength={1500}
+                    />
+                    <small>{bio.length}/1500 characters</small>
+                  </div>
+                </div>
+              </div>
+
+              <div className={styles.section}>
+                <div className={styles.sectionHeading}>
+                  <div>
+                    <span className={styles.sectionNumber}>03</span>
+                    <h2>What brings you to Backrise?</h2>
+                    <p>Help members understand how you want to participate.</p>
+                  </div>
+                </div>
+
+                <div className={styles.formGrid}>
+                  <div className={styles.fullWidth}>
+                    <label htmlFor="roles">Roles and interests</label>
+                    <input
+                      id="roles"
+                      value={roles}
+                      onChange={(e) => setRoles(e.target.value)}
+                      placeholder="e.g. Investor, Mentor, Founder, Partner"
+                    />
+                    <small>Separate each role with a comma.</small>
+
+                    {roleList.length > 0 && (
+                      <div className={styles.tags}>
+                        {roleList.map((role, index) => (
+                          <span key={`${role}-${index}`}>{role}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className={styles.fullWidth}>
+                    <label htmlFor="skills">Skills and experience</label>
+                    <textarea
+                      id="skills"
+                      value={skills}
+                      onChange={(e) => setSkills(e.target.value)}
+                      placeholder="e.g. Financial analysis, marketing, software development, business strategy"
+                      rows={4}
+                    />
+                    <small>
+                      Separate skills with commas to create profile tags.
+                    </small>
+
+                    {skillList.length > 0 && (
+                      <div className={styles.tags}>
+                        {skillList.map((skill, index) => (
+                          <span key={`${skill}-${index}`}>{skill}</span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {message && (
+                <div
+                  className={
+                    messageType === "success"
+                      ? styles.successMessage
+                      : styles.errorMessage
+                  }
+                  role="status"
+                >
+                  {messageType === "success" && <Check size={17} />}
+                  {message}
+                </div>
+              )}
+
+              <div className={styles.formFooter}>
+                <p>Your changes are saved to your Backrise account.</p>
+                <button
+                  type="submit"
+                  className={styles.primaryButton}
+                  disabled={saving}
+                >
+                  {saving ? "Saving changes..." : "Save my profile"}
+                  {!saving && <ArrowUpRight size={17} />}
+                </button>
+              </div>
+            </form>
+          </section>
         </div>
-
-        <div>
-          <label className="field-label">Full name</label>
-          <input
-            className="input"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            placeholder="Your full name"
-            required
-          />
-        </div>
-
-        <div>
-          <label className="field-label">Professional headline</label>
-          <input
-            className="input"
-            value={headline}
-            onChange={(e) => setHeadline(e.target.value)}
-            placeholder="e.g. Founder, Software Developer, Investor"
-          />
-        </div>
-
-        <div>
-          <label className="field-label">About you</label>
-          <textarea
-            className="input"
-            value={bio}
-            onChange={(e) => setBio(e.target.value)}
-            placeholder="Tell the Backrise community about yourself..."
-            rows={5}
-          />
-        </div>
-
-        <div>
-          <label className="field-label">Location</label>
-          <input
-            className="input"
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-            placeholder="e.g. Ibadan, Nigeria"
-          />
-        </div>
-
-        <div>
-          <label className="field-label">
-            Roles you&apos;re interested in
-          </label>
-          <input
-            className="input"
-            value={roles}
-            onChange={(e) => setRoles(e.target.value)}
-            placeholder="e.g. Investor, Mentor, Founder, Partner"
-          />
-          <p className="muted" style={{ fontSize: 12 }}>
-            Separate multiple roles with commas.
-          </p>
-        </div>
-
-        <div>
-          <label className="field-label">Skills and experience</label>
-          <textarea
-            className="input"
-            value={skills}
-            onChange={(e) => setSkills(e.target.value)}
-            placeholder="e.g. Marketing, finance, product design..."
-            rows={3}
-          />
-        </div>
-
-        {message && <p className="muted">{message}</p>}
-
-        <button className="button button-dark" type="submit" disabled={saving}>
-          {saving ? "Saving..." : "Save profile"}
-        </button>
-      </form>
-    </div>
+      </div>
+    </main>
   );
 }

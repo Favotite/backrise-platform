@@ -1,441 +1,595 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
-type DocumentType =
-  | "national_id"
-  | "nin_slip"
-  | "passport"
-  | "drivers_license";
+type VerificationStatus =
+  | "not_submitted"
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "expired";
 
-type Stage = "loading" | "details" | "upload" | "complete";
+type VerificationRow = {
+  id: string;
+  user_id: string;
+  status: VerificationStatus;
+  legal_name: string | null;
+  document_type: string | null;
+  document_path: string | null;
+  payment_reference: string | null;
+  paid_amount: number | null;
+  currency: string | null;
+  submitted_at: string;
+  reviewed_at: string | null;
+  reviewer_id: string | null;
+  review_note: string | null;
+  expires_at: string | null;
+  created_at: string;
+};
 
-const DRAFT_KEY = "backrise_verification_draft_v1";
+type FilterStatus = "all" | VerificationStatus;
 
-const documentOptions = [
-  { value: "national_id", label: "National Identity Card" },
-  { value: "nin_slip", label: "NIN Slip" },
-  { value: "passport", label: "International Passport" },
-  { value: "drivers_license", label: "Driver's Licence" },
+const statuses: FilterStatus[] = [
+  "all",
+  "pending",
+  "approved",
+  "rejected",
+  "expired",
+  "not_submitted",
 ];
 
-export default function Verification() {
-  const [stage, setStage] = useState<Stage>("loading");
-  const [legalName, setLegalName] = useState("");
-  const [documentType, setDocumentType] = useState<DocumentType | "">("");
-  const [file, setFile] = useState<File | null>(null);
-  const [userId, setUserId] = useState("");
-  const [hasPaidApplication, setHasPaidApplication] = useState(false);
-  const [verificationStatus, setVerificationStatus] = useState("");
-  const [reviewNote, setReviewNote] = useState("");
-  const [loading, setLoading] = useState(false);
+function formatDate(value: string | null) {
+  if (!value) return "Not available";
+
+  return new Date(value).toLocaleString("en-NG", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+function statusLabel(status: VerificationStatus) {
+  return status.replaceAll("_", " ");
+}
+
+export default function AdminVerificationsPage() {
+  const [rows, setRows] = useState<VerificationRow[]>([]);
+  const [filter, setFilter] = useState<FilterStatus>("pending");
+  const [search, setSearch] = useState("");
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [documentLinks, setDocumentLinks] = useState<
+    Record<string, string>
+  >({});
+  const [loading, setLoading] = useState(true);
+  const [processingId, setProcessingId] = useState("");
+  const [openingDocumentId, setOpeningDocumentId] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [authorized, setAuthorized] = useState(false);
 
-  useEffect(() => {
-    async function initialize() {
-      if (!supabase) {
-        setError("Supabase is not configured.");
-        setStage("details");
-        return;
-      }
+  const loadApplications = useCallback(async () => {
+    if (!supabase) {
+      setError("Supabase is not configured.");
+      setLoading(false);
+      return;
+    }
 
+    setLoading(true);
+    setError("");
+
+    try {
       const {
         data: { user },
         error: authError,
       } = await supabase.auth.getUser();
 
       if (authError || !user) {
-        setError("Please sign in before starting verification.");
-        setStage("details");
+        setAuthorized(false);
+        setError("Please sign in with an administrator account.");
         return;
       }
 
-      setUserId(user.id);
+      const { data: isAdmin, error: adminError } =
+        await supabase.rpc("is_backrise_admin");
 
-      const savedDraft = localStorage.getItem(DRAFT_KEY);
-
-      if (savedDraft) {
-        try {
-          const draft = JSON.parse(savedDraft);
-          setLegalName(draft.legalName || "");
-          setDocumentType(draft.documentType || "");
-        } catch {
-          localStorage.removeItem(DRAFT_KEY);
-        }
-      }
-
-      const { data: payment, error: paymentError } = await supabase
-        .from("payments")
-        .select("reference")
-        .eq("user_id", user.id)
-        .eq("purpose", "verification")
-        .eq("status", "success")
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (paymentError) {
-        console.error(paymentError);
-        setError("Could not check your verification payment. Please refresh.");
-        setStage("details");
+      if (adminError || isAdmin !== true) {
+        setAuthorized(false);
+        setError("You do not have permission to manage verifications.");
         return;
       }
 
-      if (payment?.reference) {
-        const { data: application, error: applicationError } =
-          await supabase
-            .from("verifications")
-            .select(
-              "status, legal_name, document_type, document_path, review_note"
-            )
-            .eq("user_id", user.id)
-            .eq("payment_reference", payment.reference)
-            .maybeSingle();
+      setAuthorized(true);
 
-        if (applicationError) {
-          console.error(applicationError);
-          setError("Could not load your verification application.");
-          setStage("details");
-          return;
-        }
+      const { data, error: queryError } = await supabase
+        .from("verifications")
+        .select(
+          "id, user_id, status, legal_name, document_type, document_path, payment_reference, paid_amount, currency, submitted_at, reviewed_at, reviewer_id, review_note, expires_at, created_at"
+        )
+        .order("created_at", { ascending: false });
 
-        if (application) {
-          setHasPaidApplication(true);
-          setLegalName(application.legal_name || "");
-          setDocumentType(
-            (application.document_type as DocumentType) || ""
-          );
-
-          if (application.document_path) {
-            setVerificationStatus(application.status);
-            setReviewNote(application.review_note || "");
-            setStage("complete");
-            return;
-          }
-        }
+      if (queryError) {
+        throw queryError;
       }
 
-      setStage("details");
-    }
-
-    initialize();
-  }, []);
-
-  async function continueToPayment() {
-    setError("");
-
-    if (!supabase || !userId) {
-      setError("Please sign in before continuing.");
-      return;
-    }
-
-    if (legalName.trim().length < 2) {
-      setError("Please enter your full legal name.");
-      return;
-    }
-
-    if (!documentType) {
-      setError("Please select your identity document type.");
-      return;
-    }
-
-    localStorage.setItem(
-      DRAFT_KEY,
-      JSON.stringify({
-        legalName: legalName.trim(),
-        documentType,
-      })
-    );
-
-    if (hasPaidApplication) {
-      setStage("upload");
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      const response = await fetch("/api/payments/initialize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ purpose: "verification" }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Could not start payment.");
-      }
-
-      if (!data.authorization_url) {
-        throw new Error("Paystack did not return a checkout link.");
-      }
-
-      window.location.href = data.authorization_url;
+      setRows((data || []) as VerificationRow[]);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Something went wrong."
-      );
-      setLoading(false);
-    }
-  }
-
-  async function submitDocuments() {
-    setError("");
-    setMessage("");
-
-    if (!supabase || !userId) {
-      setError("Please sign in again.");
-      return;
-    }
-
-    if (!file) {
-      setError("Please select your identity document.");
-      return;
-    }
-
-    const allowedTypes = [
-      "image/jpeg",
-      "image/png",
-      "application/pdf",
-    ];
-
-    if (!allowedTypes.includes(file.type)) {
-      setError("Upload a JPG, PNG or PDF document.");
-      return;
-    }
-
-    if (file.size > 10 * 1024 * 1024) {
-      setError("Your document must not exceed 10 MB.");
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      const extension =
-        file.name.split(".").pop()?.toLowerCase() || "file";
-
-      const path = `${userId}/${crypto.randomUUID()}.${extension}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("verification-documents")
-        .upload(path, file, {
-          contentType: file.type,
-          upsert: false,
-        });
-
-      if (uploadError) {
-        throw new Error(uploadError.message);
-      }
-
-      const { error: submissionError } = await supabase.rpc(
-        "submit_backrise_verification",
-        {
-          p_legal_name: legalName.trim(),
-          p_document_type: documentType,
-          p_document_path: path,
-        }
-      );
-
-      if (submissionError) {
-        throw new Error(submissionError.message);
-      }
-
-      localStorage.removeItem(DRAFT_KEY);
-      setVerificationStatus("pending");
-      setReviewNote("");
-      setStage("complete");
-      setMessage(
-        "Your identity documents have been submitted successfully."
-      );
-    } catch (err) {
-      console.error("Verification submission failed:", err);
-
+      console.error("Admin verification loading failed:", err);
       setError(
         err instanceof Error
           ? err.message
-          : "Could not submit your documents. Please try again."
+          : "Could not load verification applications."
       );
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    loadApplications();
+  }, [loadApplications]);
+
+  const filteredRows = useMemo(() => {
+    const term = search.trim().toLowerCase();
+
+    return rows.filter((row) => {
+      const matchesStatus =
+        filter === "all" || row.status === filter;
+
+      const matchesSearch =
+        !term ||
+        (row.legal_name || "").toLowerCase().includes(term) ||
+        row.user_id.toLowerCase().includes(term) ||
+        (row.payment_reference || "").toLowerCase().includes(term);
+
+      return matchesStatus && matchesSearch;
+    });
+  }, [rows, filter, search]);
+
+  async function openDocument(row: VerificationRow) {
+    if (!supabase || !row.document_path) return;
+
+    setError("");
+    setMessage("");
+    setOpeningDocumentId(row.id);
+
+    try {
+      const { data, error: storageError } = await supabase.storage
+        .from("verification-documents")
+        .createSignedUrl(row.document_path, 600);
+
+      if (storageError) {
+        throw storageError;
+      }
+
+      if (!data?.signedUrl) {
+        throw new Error("Could not generate a secure document link.");
+      }
+
+      setDocumentLinks((current) => ({
+        ...current,
+        [row.id]: data.signedUrl,
+      }));
+    } catch (err) {
+      console.error("Document access failed:", err);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not open this identity document."
+      );
+    } finally {
+      setOpeningDocumentId("");
+    }
+  }
+
+  async function reviewApplication(
+    row: VerificationRow,
+    decision: "approved" | "rejected"
+  ) {
+    if (!supabase) {
+      setError("Supabase is not configured.");
+      return;
+    }
+
+    if (row.status !== "pending") {
+      setError("Only pending applications can be reviewed here.");
+      return;
+    }
+
+    if (!row.document_path) {
+      setError("This application has no submitted identity document.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      decision === "approved"
+        ? "Approve this verification application?"
+        : "Reject this verification application?"
+    );
+
+    if (!confirmed) return;
+
+    setProcessingId(row.id);
+    setError("");
+    setMessage("");
+
+    try {
+      const {
+        data: { user },
+        error: authError,
+      } = await supabase.auth.getUser();
+
+      if (authError || !user) {
+        throw new Error("Your session has expired. Please sign in again.");
+      }
+
+      const reviewedAt = new Date();
+      let expiresAt: string | null = null;
+
+      if (decision === "approved") {
+        const expiry = new Date(reviewedAt);
+        expiry.setMonth(expiry.getMonth() + 1);
+        expiresAt = expiry.toISOString();
+      }
+
+      const { data, error: updateError } = await supabase
+        .from("verifications")
+        .update({
+          status: decision,
+          reviewer_id: user.id,
+          reviewed_at: reviewedAt.toISOString(),
+          review_note: notes[row.id]?.trim() || null,
+          expires_at: expiresAt,
+        })
+        .eq("id", row.id)
+        .eq("status", "pending")
+        .select("id")
+        .maybeSingle();
+
+      if (updateError) {
+        throw updateError;
+      }
+
+      if (!data) {
+        throw new Error(
+          "This application may already have been reviewed. Refresh the page."
+        );
+      }
+
+      setMessage(
+        decision === "approved"
+          ? "Application approved. Verification expires one calendar month from approval."
+          : "Application rejected. Your review note has been saved."
+      );
+
+      await loadApplications();
+    } catch (err) {
+      console.error("Verification review failed:", err);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not update this application."
+      );
+    } finally {
+      setProcessingId("");
+    }
+  }
+
+  const pendingCount = rows.filter(
+    (row) => row.status === "pending"
+  ).length;
+
+  if (loading) {
+    return (
+      <main className="page-wrap">
+        <div className="panel">Loading verification applications...</div>
+      </main>
+    );
   }
 
   return (
     <main className="page-wrap">
-      <div style={{ maxWidth: 760, margin: "auto" }}>
-        <h1 className="page-title">Identity verification</h1>
+      <div style={{ maxWidth: 1100, margin: "auto" }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 16,
+            flexWrap: "wrap",
+          }}
+        >
+          <div>
+            <h1 className="page-title">Verification management</h1>
+            <p className="muted">
+              Review identity documents and manage member verification.
+            </p>
+          </div>
 
-        <p className="muted">
-          Verification is optional. You can register and use Backrise&apos;s
-          public features without identity verification.
-        </p>
+          <button
+            className="button button-teal"
+            onClick={loadApplications}
+            disabled={loading}
+          >
+            Refresh applications
+          </button>
+        </div>
 
-        {stage === "loading" && (
+        {!authorized && (
           <div className="panel" style={{ marginTop: 22 }}>
-            Loading your verification information...
+            <p style={{ color: "crimson" }}>
+              {error || "Administrator access required."}
+            </p>
           </div>
         )}
 
-        {stage === "details" && (
-          <div className="panel" style={{ marginTop: 22 }}>
-            <h2>Step 1 — Your basic information</h2>
+        {authorized && (
+          <>
+            <div
+              className="panel"
+              style={{
+                marginTop: 22,
+                display: "flex",
+                justifyContent: "space-between",
+                flexWrap: "wrap",
+                gap: 12,
+              }}
+            >
+              <div>
+                <p className="muted">Total applications</p>
+                <h2>{rows.length}</h2>
+              </div>
 
-            <p className="muted" style={{ marginTop: 8 }}>
-              Enter your details before proceeding to payment. Your identity
-              document will only be requested after payment.
-            </p>
+              <div>
+                <p className="muted">Awaiting review</p>
+                <h2>{pendingCount}</h2>
+              </div>
 
-            <div style={{ marginTop: 22 }}>
-              <label htmlFor="legalName">Full legal name</label>
-              <input
-                id="legalName"
-                className="field"
-                value={legalName}
-                onChange={(event) => setLegalName(event.target.value)}
-                placeholder="Enter your name as shown on your ID"
-                autoComplete="name"
-                maxLength={150}
-              />
+              <div>
+                <p className="muted">Approved</p>
+                <h2>
+                  {rows.filter((row) => row.status === "approved").length}
+                </h2>
+              </div>
+
+              <div>
+                <p className="muted">Rejected</p>
+                <h2>
+                  {rows.filter((row) => row.status === "rejected").length}
+                </h2>
+              </div>
             </div>
 
-            <div style={{ marginTop: 18 }}>
-              <label htmlFor="documentType">Identity document type</label>
-              <select
-                id="documentType"
+            <div className="panel" style={{ marginTop: 20 }}>
+              <label htmlFor="verificationSearch">
+                Search applications
+              </label>
+              <input
+                id="verificationSearch"
                 className="field"
-                value={documentType}
-                onChange={(event) =>
-                  setDocumentType(event.target.value as DocumentType | "")
-                }
+                placeholder="Search by legal name, user ID or payment reference"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                style={{ marginTop: 8 }}
+              />
+
+              <div
+                style={{
+                  display: "flex",
+                  gap: 8,
+                  flexWrap: "wrap",
+                  marginTop: 18,
+                }}
               >
-                <option value="">Choose a document</option>
-                {documentOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
+                {statuses.map((status) => (
+                  <button
+                    key={status}
+                    type="button"
+                    className={
+                      filter === status
+                        ? "button button-teal"
+                        : "button"
+                    }
+                    onClick={() => setFilter(status)}
+                  >
+                    {status === "all" ? "All" : statusLabel(status)}
+                  </button>
                 ))}
-              </select>
-            </div>
-
-            <div className="notice" style={{ marginTop: 20 }}>
-              {hasPaidApplication
-                ? "Your verification payment has already been confirmed. You will not be charged again for this application."
-                : "Verification costs ₦5,000 for one month. Payment does not automatically grant a verified badge."}
+              </div>
             </div>
 
             {error && (
-              <p style={{ color: "crimson", marginTop: 16 }}>{error}</p>
-            )}
-
-            <button
-              className="button button-teal"
-              style={{ marginTop: 22 }}
-              onClick={continueToPayment}
-              disabled={loading}
-            >
-              {loading
-                ? "Connecting to Paystack..."
-                : hasPaidApplication
-                  ? "Continue to document upload"
-                  : "Continue to payment · ₦5,000"}
-            </button>
-          </div>
-        )}
-
-        {stage === "upload" && (
-          <div className="panel" style={{ marginTop: 22 }}>
-            <h2>Step 3 — Upload your identity document</h2>
-
-            <p className="muted" style={{ marginTop: 8 }}>
-              Your ₦5,000 payment has been confirmed. Upload the document
-              selected in your application.
-            </p>
-
-            <div className="notice" style={{ marginTop: 18 }}>
-              Accepted formats: JPG, PNG and PDF. Maximum file size: 10 MB.
-              Your document is stored privately and is only accessible to
-              authorized reviewers.
-            </div>
-
-            <div style={{ marginTop: 22 }}>
-              <label htmlFor="identityDocument">Identity document</label>
-              <input
-                id="identityDocument"
-                className="field"
-                type="file"
-                accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
-                onChange={(event) =>
-                  setFile(event.target.files?.[0] || null)
-                }
-              />
-
-              {file && (
-                <p className="muted" style={{ marginTop: 8, fontSize: 13 }}>
-                  Selected: {file.name}
-                </p>
-              )}
-            </div>
-
-            {error && (
-              <p style={{ color: "crimson", marginTop: 16 }}>{error}</p>
-            )}
-
-            <button
-              className="button button-teal"
-              style={{ marginTop: 22 }}
-              onClick={submitDocuments}
-              disabled={loading}
-            >
-              {loading ? "Uploading and submitting..." : "Submit for review"}
-            </button>
-          </div>
-        )}
-
-        {stage === "complete" && (
-          <div className="panel" style={{ marginTop: 22 }}>
-            <h2>Verification application</h2>
-
-            {verificationStatus === "approved" ? (
-              <h3 style={{ color: "green", marginTop: 16 }}>
-                Your identity verification has been approved.
-              </h3>
-            ) : verificationStatus === "rejected" ? (
-              <h3 style={{ color: "crimson", marginTop: 16 }}>
-                Your verification application was rejected.
-              </h3>
-            ) : (
-              <h3 style={{ marginTop: 16 }}>
-                Your application is awaiting administrator review.
-              </h3>
-            )}
-
-            {message && (
-              <p className="muted" style={{ marginTop: 12 }}>
-                {message}
-              </p>
-            )}
-
-            {reviewNote && (
-              <div className="notice" style={{ marginTop: 18 }}>
-                <strong>Review note:</strong> {reviewNote}
+              <div
+                className="notice"
+                style={{ marginTop: 18, color: "crimson" }}
+                role="alert"
+              >
+                {error}
               </div>
             )}
 
-            <p className="muted" style={{ marginTop: 18 }}>
-              Current status: {verificationStatus || "Pending"}
-            </p>
-          </div>
-        )}
+            {message && (
+              <div className="notice" style={{ marginTop: 18 }}>
+                {message}
+              </div>
+            )}
 
-        <p className="muted" style={{ marginTop: 20, fontSize: 13 }}>
-          A verified badge confirms that your identity was reviewed. It does
-          not guarantee honesty, financial capability or investment success.
-        </p>
+            <div style={{ marginTop: 22 }}>
+              {filteredRows.length === 0 ? (
+                <div className="panel">
+                  No applications found for this filter.
+                </div>
+              ) : (
+                filteredRows.map((row) => (
+                  <section
+                    className="panel"
+                    key={row.id}
+                    style={{ marginBottom: 18 }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "flex-start",
+                        gap: 12,
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <div>
+                        <h2>
+                          {row.legal_name || "Name not submitted"}
+                        </h2>
+                        <p className="muted" style={{ marginTop: 6 }}>
+                          User ID: {row.user_id}
+                        </p>
+                        <p className="muted">
+                          Application ID: {row.id}
+                        </p>
+                      </div>
+
+                      <span
+                        className="notice"
+                        style={{
+                          textTransform: "capitalize",
+                          fontWeight: 600,
+                        }}
+                      >
+                        {statusLabel(row.status)}
+                      </span>
+                    </div>
+
+                    <div style={{ marginTop: 18 }}>
+                      <p>
+                        <strong>Document type:</strong>{" "}
+                        {row.document_type || "Not provided"}
+                      </p>
+                      <p>
+                        <strong>Submitted:</strong>{" "}
+                        {formatDate(row.submitted_at)}
+                      </p>
+                      <p>
+                        <strong>Payment reference:</strong>{" "}
+                        {row.payment_reference || "Not available"}
+                      </p>
+                      <p>
+                        <strong>Recorded payment:</strong>{" "}
+                        {row.paid_amount ?? "Not available"}{" "}
+                        {row.currency || ""}
+                      </p>
+                      <p>
+                        <strong>Last reviewed:</strong>{" "}
+                        {formatDate(row.reviewed_at)}
+                      </p>
+                      <p>
+                        <strong>Verification expiry:</strong>{" "}
+                        {formatDate(row.expires_at)}
+                      </p>
+                    </div>
+
+                    {row.document_path ? (
+                      <div style={{ marginTop: 18 }}>
+                        {documentLinks[row.id] ? (
+                          <a
+                            href={documentLinks[row.id]}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="button button-teal"
+                          >
+                            Open identity document
+                          </a>
+                        ) : (
+                          <button
+                            className="button button-teal"
+                            onClick={() => openDocument(row)}
+                            disabled={openingDocumentId === row.id}
+                          >
+                            {openingDocumentId === row.id
+                              ? "Preparing secure link..."
+                              : "View identity document"}
+                          </button>
+                        )}
+                        <p className="muted" style={{ marginTop: 8 }}>
+                          Secure document links expire after 10 minutes.
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="muted" style={{ marginTop: 16 }}>
+                        No identity document has been submitted.
+                      </p>
+                    )}
+
+                    {row.review_note && (
+                      <div className="notice" style={{ marginTop: 18 }}>
+                        <strong>Previous review note:</strong>
+                        <p>{row.review_note}</p>
+                      </div>
+                    )}
+
+                    {row.status === "pending" && (
+                      <div style={{ marginTop: 22 }}>
+                        <label htmlFor={`note-${row.id}`}>
+                          Administrator review note
+                        </label>
+                        <textarea
+                          id={`note-${row.id}`}
+                          className="field"
+                          rows={3}
+                          maxLength={1000}
+                          placeholder="Optional feedback for the applicant..."
+                          value={notes[row.id] || ""}
+                          onChange={(event) =>
+                            setNotes((current) => ({
+                              ...current,
+                              [row.id]: event.target.value,
+                            }))
+                          }
+                          style={{ marginTop: 8 }}
+                        />
+
+                        <div
+                          style={{
+                            display: "flex",
+                            gap: 10,
+                            flexWrap: "wrap",
+                            marginTop: 14,
+                          }}
+                        >
+                          <button
+                            className="button button-teal"
+                            disabled={
+                              processingId === row.id ||
+                              !row.document_path
+                            }
+                            onClick={() =>
+                              reviewApplication(row, "approved")
+                            }
+                          >
+                            {processingId === row.id
+                              ? "Saving..."
+                              : "Approve application"}
+                          </button>
+
+                          <button
+                            className="button"
+                            disabled={
+                              processingId === row.id ||
+                              !row.document_path
+                            }
+                            onClick={() =>
+                              reviewApplication(row, "rejected")
+                            }
+                          >
+                            Reject application
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </section>
+                ))
+              )}
+            </div>
+          </>
+        )}
       </div>
     </main>
   );
