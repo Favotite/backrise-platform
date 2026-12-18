@@ -102,8 +102,8 @@ export default async function Listing({
 
   const isOwner = Boolean(user && user.id === item.owner_id);
   const hasFullAccess = isOwner || item.full_access === true;
+  const isOffer = item.kind === "offer";
 
-  // Record a view for signed-in visitors, excluding the owner.
   if (user && !isOwner) {
     const { error: viewError } = await supabase.rpc("record_listing_view", {
       p_listing_id: item.id,
@@ -114,7 +114,6 @@ export default async function Listing({
     }
   }
 
-  // Only the listing owner can retrieve the view count.
   let totalViews = 0;
 
   if (isOwner) {
@@ -145,7 +144,6 @@ export default async function Listing({
 
   const owner = profile?.full_name?.trim() || "Backrise member";
   const ownerIsVerified = verificationStatus === true;
-
   const needs = hasFullAccess ? getNeeds(item.support_needed) : [];
 
   let protectedDetails: ProtectedDetails | null = null;
@@ -165,7 +163,10 @@ export default async function Listing({
     } else {
       protectedDetails = protectedData as ProtectedDetails | null;
     }
+  }
 
+  // Level 3 is reserved for the listing owner in this version.
+  if (isOwner) {
     const { data: privateData, error: privateError } = await supabase
       .from("listing_private_details")
       .select("private_description, document_paths")
@@ -189,13 +190,18 @@ export default async function Listing({
           />
 
           <div style={{ marginTop: 18 }}>
-            <span className="tag">{item.category}</span>
-
-            {item.stage && <span className="tag">{item.stage}</span>}
-
-            <span className="tag">
-              {item.location || "Location not specified"}
-            </span>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              <span className="tag">
+                {isOffer ? "Support offer" : "Idea seeking support"}
+              </span>
+              <span className="tag">{item.category}</span>
+              {item.stage && !isOffer && (
+                <span className="tag">{item.stage}</span>
+              )}
+              <span className="tag">
+                {item.location || "Location not specified"}
+              </span>
+            </div>
 
             <h1 className="page-title" style={{ marginTop: 12 }}>
               {item.title}
@@ -216,15 +222,12 @@ export default async function Listing({
           </div>
 
           <article className="panel" style={{ marginTop: 20 }}>
-            <h3>
-              {hasFullAccess ? "Full listing description" : "Public preview"}
-            </h3>
-
+            <h3>{hasFullAccess ? "Full description" : "Public preview"}</h3>
             <p>{item.summary}</p>
 
             {hasFullAccess ? (
               <>
-                <h4>What I need</h4>
+                <h4>{isOffer ? "What I can offer" : "What I need"}</h4>
 
                 {needs.length > 0 ? (
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
@@ -236,14 +239,15 @@ export default async function Listing({
                   </div>
                 ) : (
                   <p className="muted">
-                    No specific support requirements listed.
+                    {isOffer
+                      ? "No specific support offers listed."
+                      : "No specific support requirements listed."}
                   </p>
                 )}
               </>
             ) : (
               <div className="notice" style={{ marginTop: 16 }}>
-                <b>Some opportunity details are protected.</b>
-
+                <b>Some details are protected.</b>
                 <p className="muted">
                   Protected information is available to verified members after
                   the listing owner accepts their connection request.
@@ -253,10 +257,9 @@ export default async function Listing({
                   <>
                     <p className="muted">
                       Creating an account and signing in are free. Identity
-                      verification is only required for verified-member
+                      verification is required only for verified-member
                       privileges.
                     </p>
-
                     <Link
                       href="/login"
                       className="button button-outline"
@@ -269,8 +272,7 @@ export default async function Listing({
 
                 {user && (
                   <p className="muted">
-                    You are signed in. Send a connection request to seek
-                    approved access.
+                    Send a connection request to seek approved access.
                   </p>
                 )}
               </div>
@@ -285,31 +287,37 @@ export default async function Listing({
                 <>
                   {protectedDetails.protected_description && (
                     <>
-                      <h4>Additional description</h4>
+                      <h4>Additional information</h4>
                       <p>{protectedDetails.protected_description}</p>
                     </>
                   )}
 
                   {protectedDetails.funding_target !== null && (
                     <p>
-                      <b>Funding target:</b>{" "}
+                      <b>
+                        {isOffer
+                          ? "Investment amount available:"
+                          : "Funding target:"}
+                      </b>{" "}
                       {protectedDetails.funding_currency || "NGN"}{" "}
-                      {Number(
-                        protectedDetails.funding_target
-                      ).toLocaleString()}
+                      {Number(protectedDetails.funding_target).toLocaleString()}
                     </p>
                   )}
 
                   {protectedDetails.business_model && (
                     <>
-                      <h4>Business model</h4>
+                      <h4>{isOffer ? "How I can help" : "Business model"}</h4>
                       <p>{protectedDetails.business_model}</p>
                     </>
                   )}
 
                   {protectedDetails.traction && (
                     <>
-                      <h4>Traction</h4>
+                      <h4>
+                        {isOffer
+                          ? "Relevant experience and credentials"
+                          : "Progress and traction"}
+                      </h4>
                       <p>{protectedDetails.traction}</p>
                     </>
                   )}
@@ -334,14 +342,14 @@ export default async function Listing({
               ) : (
                 <p className="muted">
                   You have access, but no additional protected details have
-                  been saved for this listing.
+                  been saved.
                 </p>
               )
             ) : (
               <p className="muted">
-                Business models, early numbers and technical plans are
-                available to verified members after the listing owner approves
-                access.
+                Additional plans, financial details and experience information
+                are available after the owner approves your connection request
+                and you meet the verification requirements.
               </p>
             )}
           </article>
@@ -349,32 +357,38 @@ export default async function Listing({
           <article className="panel">
             <h3>Private details · Level 3</h3>
 
-            {isOwner && privateDetails ? (
-              <>
-                {privateDetails.private_description && (
-                  <p>{privateDetails.private_description}</p>
-                )}
-
-                {privateDetails.document_paths &&
-                  privateDetails.document_paths.length > 0 && (
-                    <p className="muted">
-                      {privateDetails.document_paths.length} private document
-                      path(s) saved.
-                    </p>
+            {isOwner ? (
+              privateDetails ? (
+                <>
+                  {privateDetails.private_description && (
+                    <p>{privateDetails.private_description}</p>
                   )}
 
-                {!privateDetails.private_description &&
-                  (!privateDetails.document_paths ||
-                    privateDetails.document_paths.length === 0) && (
-                    <p className="muted">
-                      No private details have been added yet.
-                    </p>
-                  )}
-              </>
+                  {privateDetails.document_paths &&
+                    privateDetails.document_paths.length > 0 && (
+                      <p className="muted">
+                        {privateDetails.document_paths.length} private document
+                        path(s) saved.
+                      </p>
+                    )}
+
+                  {!privateDetails.private_description &&
+                    (!privateDetails.document_paths ||
+                      privateDetails.document_paths.length === 0) && (
+                      <p className="muted">
+                        No private details have been added yet.
+                      </p>
+                    )}
+                </>
+              ) : (
+                <p className="muted">
+                  No private details have been added yet.
+                </p>
+              )
             ) : (
               <p className="muted">
-                Private business plans and documents are reserved for
-                authorized connections.
+                Private plans and documents are reserved for the listing owner.
+                They are not visible to other members in this version.
               </p>
             )}
           </article>
@@ -384,7 +398,6 @@ export default async function Listing({
           {isOwner && (
             <article className="panel">
               <h3>Listing performance</h3>
-
               <p
                 style={{
                   fontSize: 32,
@@ -394,23 +407,27 @@ export default async function Listing({
               >
                 {totalViews.toLocaleString()}
               </p>
-
               <p className="muted">Views in total</p>
-
               <small className="muted">
                 Counts signed-in visitors, excluding your own visits. Each
                 visitor is counted once every 24 hours.
               </small>
+              <Link
+                href={`/listing/${item.id}/edit`}
+                className="button button-outline"
+                style={{ marginTop: 14 }}
+              >
+                Edit listing
+              </Link>
             </article>
           )}
 
           <article className="panel">
-            <h3>{isOwner ? "Your opportunity" : "Request a connection"}</h3>
+            <h3>{isOwner ? "Your listing" : "Request a connection"}</h3>
 
             {isOwner ? (
               <p className="muted">
-                You are the owner of this opportunity. You can manage your
-                listing from your account.
+                You own this listing. You can manage it from your account.
               </p>
             ) : (
               <ConnectionRequestForm
@@ -427,7 +444,7 @@ export default async function Listing({
           <div className="notice">
             <b>Stay safe.</b> A verified badge confirms identity only. It does
             not guarantee honesty, financial capacity or investment returns.
-            Do your own due diligence.
+            Always do your own due diligence.
           </div>
         </aside>
       </div>

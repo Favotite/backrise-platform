@@ -26,7 +26,7 @@ const industries = [
   "Other",
 ];
 
-const supportOptions = [
+const ideaSupportOptions = [
   "Investment",
   "Co-founder",
   "Developer",
@@ -38,11 +38,26 @@ const supportOptions = [
   "Other",
 ];
 
+const offerSupportOptions = [
+  "Investment capital",
+  "Co-founder",
+  "Mentorship",
+  "Marketing",
+  "Business partnership",
+  "Technical expertise",
+  "Development",
+  "Equipment",
+  "Other",
+];
+
 function PostForm() {
   const params = useSearchParams();
   const router = useRouter();
 
   const offer = params.get("type") === "offer";
+  const supportOptions = offer
+    ? offerSupportOptions
+    : ideaSupportOptions;
 
   const [title, setTitle] = useState("");
   const [industry, setIndustry] = useState("");
@@ -84,8 +99,14 @@ function PostForm() {
       return;
     }
 
+    const cleanTitle = title.trim().replace(/\s+/g, " ");
     const finalCategory =
       industry === "Other" ? customIndustry.trim() : industry;
+
+    if (!cleanTitle) {
+      setMessage("Please enter a listing title.");
+      return;
+    }
 
     if (!finalCategory) {
       setMessage("Please select or enter an industry.");
@@ -97,8 +118,26 @@ function PostForm() {
       return;
     }
 
-    if (fundingTarget && Number(fundingTarget) < 0) {
-      setMessage("Funding target cannot be negative.");
+    if (fundingTarget) {
+      const amount = Number(fundingTarget);
+
+      if (!Number.isFinite(amount) || amount < 0) {
+        setMessage("Please enter a valid amount.");
+        return;
+      }
+    }
+
+    if (support.length === 0) {
+      setMessage(
+        offer
+          ? "Please select at least one type of support you offer."
+          : "Please select at least one type of support you need."
+      );
+      return;
+    }
+
+    if (support.includes("Other") && !customSupport.trim()) {
+      setMessage("Please specify the other type of support.");
       return;
     }
 
@@ -117,8 +156,6 @@ function PostForm() {
         setMessage("Please sign in before publishing.");
         return;
       }
-
-      const cleanTitle = title.trim().replace(/\s+/g, " ");
 
       const slug =
         cleanTitle
@@ -149,7 +186,7 @@ function PostForm() {
           slug,
           summary: summary.trim(),
           category: finalCategory,
-          stage,
+          stage: offer ? null : stage,
           location,
           support_needed: supportNeeded,
           published: true,
@@ -165,7 +202,7 @@ function PostForm() {
 
       listingId = listing.id;
 
-      // 2. Store protected information separately.
+      // 2. Save protected information.
       const hasProtectedDetails = Boolean(
         protectedDescription.trim() ||
         fundingTarget ||
@@ -195,7 +232,7 @@ function PostForm() {
         }
       }
 
-      // 3. Store private information separately.
+      // 3. Save private information.
       if (privateDescription.trim()) {
         const { error } = await supabase
           .from("listing_private_details")
@@ -250,8 +287,9 @@ function PostForm() {
         </h1>
 
         <p className="muted">
-          Bring your ideas, opportunities and expertise to the Backrise
-          community.
+          {offer
+            ? "Share your capital, skills, experience or resources with people building opportunities."
+            : "Introduce your idea and connect with people who can help bring it to life."}
         </p>
 
         {/* PUBLIC INFORMATION */}
@@ -270,7 +308,11 @@ function PostForm() {
           maxLength={150}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Give your listing a clear title"
+          placeholder={
+            offer
+              ? "e.g. Angel investor offering seed funding"
+              : "e.g. Marketplace connecting farmers to restaurants"
+          }
         />
 
         <label htmlFor="industry">Industry</label>
@@ -307,18 +349,22 @@ function PostForm() {
           </>
         )}
 
-        <label htmlFor="stage">Business stage</label>
-        <select
-          id="stage"
-          className="field"
-          required
-          value={stage}
-          onChange={(e) => setStage(e.target.value)}
-        >
-          <option value="Idea stage">Idea stage</option>
-          <option value="Early stage">Early stage</option>
-          <option value="Established">Established</option>
-        </select>
+        {!offer && (
+          <>
+            <label htmlFor="stage">Business stage</label>
+            <select
+              id="stage"
+              className="field"
+              required
+              value={stage}
+              onChange={(e) => setStage(e.target.value)}
+            >
+              <option value="Idea stage">Idea stage</option>
+              <option value="Early stage">Early stage</option>
+              <option value="Established">Established</option>
+            </select>
+          </>
+        )}
 
         <label htmlFor="summary">Public summary</label>
         <textarea
@@ -329,10 +375,16 @@ function PostForm() {
           maxLength={2000}
           value={summary}
           onChange={(e) => setSummary(e.target.value)}
-          placeholder="Introduce your idea or opportunity. Do not include confidential information."
+          placeholder={
+            offer
+              ? "Describe the support, resources or opportunities you can provide. Do not include confidential information."
+              : "Introduce your idea, the problem it solves and the opportunity. Do not include confidential information."
+          }
         />
 
-        <label>What kind of support is needed?</label>
+        <label>
+          {offer ? "What kind of support can you offer?" : "What kind of support do you need?"}
+        </label>
 
         <div className="support-options">
           {supportOptions.map((item) => (
@@ -350,9 +402,11 @@ function PostForm() {
         {support.includes("Other") && (
           <input
             className="field"
+            required
+            maxLength={150}
             value={customSupport}
             onChange={(e) => setCustomSupport(e.target.value)}
-            placeholder="Specify the support needed"
+            placeholder="Specify the type of support"
           />
         )}
 
@@ -391,12 +445,12 @@ function PostForm() {
         <h2>2. Protected information</h2>
 
         <p className="muted">
-          Keep additional business information here. Access is restricted
-          to approved users under your database security rules.
+          Only share information here that should be available to users
+          authorized under your access rules.
         </p>
 
         <label htmlFor="protectedDescription">
-          Additional opportunity details
+          {offer ? "Details about your offer" : "Additional opportunity details"}
         </label>
         <textarea
           id="protectedDescription"
@@ -405,10 +459,16 @@ function PostForm() {
           maxLength={5000}
           value={protectedDescription}
           onChange={(e) => setProtectedDescription(e.target.value)}
-          placeholder="Explain your business idea in more detail."
+          placeholder={
+            offer
+              ? "Explain your offer, preferred arrangements and what you expect from potential partners."
+              : "Explain your idea, the problem it solves and how you plan to develop it."
+          }
         />
 
-        <label htmlFor="fundingTarget">Funding target (optional)</label>
+        <label htmlFor="fundingTarget">
+          {offer ? "Investment amount available (optional)" : "Funding target (optional)"}
+        </label>
         <input
           id="fundingTarget"
           className="field"
@@ -420,7 +480,7 @@ function PostForm() {
           placeholder="e.g. 5000000"
         />
 
-        <label htmlFor="fundingCurrency">Funding currency</label>
+        <label htmlFor="fundingCurrency">Currency</label>
         <select
           id="fundingCurrency"
           className="field"
@@ -433,24 +493,36 @@ function PostForm() {
           <option value="EUR">EUR - Euro</option>
         </select>
 
-        <label htmlFor="businessModel">Business model</label>
+        <label htmlFor="businessModel">
+          {offer ? "How can you provide support?" : "Business model"}
+        </label>
         <textarea
           id="businessModel"
           className="field"
           rows={3}
           value={businessModel}
           onChange={(e) => setBusinessModel(e.target.value)}
-          placeholder="How will the business generate revenue?"
+          placeholder={
+            offer
+              ? "Describe how you can contribute, such as funding, technical help, mentorship or partnerships."
+              : "How will the business generate revenue?"
+          }
         />
 
-        <label htmlFor="traction">Progress and traction</label>
+        <label htmlFor="traction">
+          {offer ? "Your experience and expertise" : "Progress and traction"}
+        </label>
         <textarea
           id="traction"
           className="field"
           rows={3}
           value={traction}
           onChange={(e) => setTraction(e.target.value)}
-          placeholder="Mention milestones, customers, results or progress."
+          placeholder={
+            offer
+              ? "Mention relevant experience, previous projects, skills or industries you understand."
+              : "Mention milestones, customers, results or progress."
+          }
         />
 
         <hr />
@@ -465,7 +537,7 @@ function PostForm() {
         </p>
 
         <label htmlFor="privateDescription">
-          Private notes and additional plans
+          {offer ? "Private offer notes and terms" : "Private notes and additional plans"}
         </label>
         <textarea
           id="privateDescription"
@@ -474,7 +546,11 @@ function PostForm() {
           maxLength={10000}
           value={privateDescription}
           onChange={(e) => setPrivateDescription(e.target.value)}
-          placeholder="Add sensitive business plans or information for authorized connections."
+          placeholder={
+            offer
+              ? "Add confidential terms or details you want to share with authorized connections."
+              : "Add sensitive business plans or information for authorized connections."
+          }
         />
 
         <p className="muted">
@@ -500,7 +576,7 @@ function PostForm() {
           type="submit"
           disabled={loading}
         >
-          {loading ? "Publishing..." : "Publish listing"}
+          {loading ? "Publishing..." : offer ? "Publish support offer" : "Publish idea"}
         </button>
 
         <p className="muted">

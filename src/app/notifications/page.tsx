@@ -14,6 +14,34 @@ type Notification = {
   created_at: string;
 };
 
+function getNotificationDestination(type: string) {
+  switch (type.toLowerCase()) {
+    case "message":
+    case "new_message":
+      return { href: "/messages", label: "Open messages" };
+
+    case "connection":
+    case "connection_request":
+    case "connection_accepted":
+    case "connection_declined":
+      return { href: "/connections", label: "View connections" };
+
+    case "listing":
+    case "listing_update":
+    case "listing_approved":
+      return { href: "/discover", label: "Explore opportunities" };
+
+    case "verification":
+    case "verification_update":
+    case "verification_approved":
+    case "verification_rejected":
+      return { href: "/verification", label: "View verification" };
+
+    default:
+      return { href: "/notifications", label: "View notification" };
+  }
+}
+
 export default function Notifications() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
@@ -227,7 +255,7 @@ export default function Notifications() {
           }}
         >
           {notifications.map((notification) => {
-            const isMessage = notification.type === "message";
+            const destination = getNotificationDestination(notification.type);
 
             return (
               <article
@@ -260,17 +288,23 @@ export default function Notifications() {
 
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <h2 style={{ fontSize: 16, margin: 0 }}>
-                    {notification.title}
+                    <Link
+                      href={destination.href}
+                      onClick={() => void markAsRead(notification.id)}
+                      style={{
+                        color: "inherit",
+                        textDecoration: "none",
+                      }}
+                    >
+                      {notification.title}
+                    </Link>
                   </h2>
 
                   <p className="muted" style={{ margin: "7px 0" }}>
                     {notification.body}
                   </p>
 
-                  <p
-                    className="muted"
-                    style={{ fontSize: 12, margin: 0 }}
-                  >
+                  <p className="muted" style={{ fontSize: 12, margin: 0 }}>
                     {formatDate(notification.created_at)}
                   </p>
 
@@ -282,14 +316,12 @@ export default function Notifications() {
                       marginTop: 12,
                     }}
                   >
-                    {isMessage && (
-                      <Link
-                        href="/messages"
-                        onClick={() => void markAsRead(notification.id)}
-                      >
-                        Open messages
-                      </Link>
-                    )}
+                    <Link
+                      href={destination.href}
+                      onClick={() => void markAsRead(notification.id)}
+                    >
+                      {destination.label}
+                    </Link>
 
                     {!notification.read_at && (
                       <button

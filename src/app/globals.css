@@ -172,3 +172,61 @@
 }
 
 
+
+/* Backrise promoted listing enhancements */
+
+.listing-card.promoted-listing {
+  border: 1px solid #e5bd59;
+  box-shadow: 0 5px 18px rgba(16, 43, 73, 0.07);
+  position: relative;
+}
+
+.listing-card.promoted-listing:hover {
+  border-color: var(--gold);
+  box-shadow: 0 10px 26px rgba(16, 43, 73, 0.12);
+  transform: translateY(-4px);
+}
+
+.listing-visual.promoted-visual {
+  background:
+    radial-gradient(circle at 82% 25%, #f3b536 0 7%, transparent 7.5%),
+    linear-gradient(135deg, #102b49 0%, #176b70 55%, #12847b 100%);
+  position: relative;
+}
+
+.listing-visual.promoted-visual::after {
+  content: "FEATURED OPPORTUNITY";
+  position: absolute;
+  left: 15px;
+  bottom: 13px;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+}
+
+.tag.promoted {
+  background: #fff0c9;
+  color: #805700;
+  border: 1px solid #f0d48d;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+}
+
+.promoted-listing .listing-content h3 {
+  color: var(--navy);
+}
+
+.promoted-listing .owner-row {
+  border-top-color: #f0e4c5;
+}
+
+@media (max-width: 600px) {
+  .listing-card.promoted-listing {
+    border-width: 1px;
+  }
+
+  .listing-visual.promoted-visual {
+    height: 105px;
+  }
+}

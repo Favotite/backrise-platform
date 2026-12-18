@@ -220,13 +220,13 @@ export default function Messages() {
         setError(seenError.message);
       }
 
-      await Promise.all([
-        loadMessages(connectionId),
-        loadUnreadCounts(
-          connections.map((item) => item.id),
-          userId
-        ),
-      ]);
+      // Load messages first, then refresh unread counts.
+      await loadMessages(connectionId);
+
+      await loadUnreadCounts(
+        connections.map((item) => item.id),
+        userId
+      );
     },
     [userId, connections, loadMessages, loadUnreadCounts]
   );
@@ -248,7 +248,9 @@ export default function Messages() {
   useEffect(() => {
     if (!supabase || !userId) return;
 
-    const channel = supabase
+    const client = supabase;
+
+    const channel = client
       .channel(`backrise-messages-${userId}`)
       .on(
         "postgres_changes",
@@ -271,7 +273,7 @@ export default function Messages() {
       .subscribe();
 
     return () => {
-      void supabase?.removeChannel(channel);
+      void client.removeChannel(channel);
     };
   }, [
     userId,
@@ -441,7 +443,7 @@ export default function Messages() {
             ) : connections.length === 0 ? (
               <div style={{ padding: 18 }}>
                 <p className="muted">
-                You don&apos;t have any accepted connections yet.
+                  You don&apos;t have any accepted connections yet.
                 </p>
                 <Link href="/discover">Explore opportunities</Link>
               </div>

@@ -26,6 +26,7 @@ export default function ConnectionRequestForm({
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState("");
+  const [verificationRequired, setVerificationRequired] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -52,6 +53,11 @@ export default function ConnectionRequestForm({
 
       setUserId(user.id);
 
+      if (user.id === ownerId) {
+        setLoading(false);
+        return;
+      }
+
       const { data, error } = await supabase
         .from("connections")
         .select("id,status")
@@ -62,6 +68,7 @@ export default function ConnectionRequestForm({
       if (!active) return;
 
       if (error) {
+        console.error("Connection lookup error:", error);
         setMessage("Could not load your connection request.");
       } else if (data) {
         setExistingRequest(data as ExistingRequest);
@@ -70,23 +77,19 @@ export default function ConnectionRequestForm({
       setLoading(false);
     }
 
-    loadRequest();
+    void loadRequest();
 
     return () => {
       active = false;
     };
-  }, [listingId]);
+  }, [listingId, ownerId]);
 
   async function sendRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setMessage("");
+    setVerificationRequired(false);
 
-    if (!supabase) {
-      setMessage("Connection service is unavailable.");
-      return;
-    }
-
-    if (!userId) {
+    if (!supabase || !userId) {
       setMessage("Please sign in to send a connection request.");
       return;
     }
@@ -105,74 +108,91 @@ export default function ConnectionRequestForm({
 
     setSending(true);
 
-    let error;
+    try {
+      const { data: isVerified, error: verificationError } =
+        await supabase.rpc("is_user_verified", {
+          target_user_id: userId,
+        });
 
-    if (
-      existingRequest &&
-      ["declined", "withdrawn"].includes(existingRequest.status)
-    ) {
-      const result = await supabase
-        .from("connections")
-        .update({
-          introduction: cleanIntroduction,
-          status: "pending",
-          created_at: new Date().toISOString(),
-        })
-        .eq("id", existingRequest.id);
+      if (verificationError) {
+        throw new Error(
+          "We could not check your verification status. Please try again."
+        );
+      }
 
-      error = result.error;
+      if (isVerified !== true) {
+        setVerificationRequired(true);
+        setMessage(
+          "Identity verification is required before requesting protected access."
+        );
+        return;
+      }
 
-      if (!error) {
+      if (
+        existingRequest &&
+        !["declined", "withdrawn"].includes(existingRequest.status)
+      ) {
+        setMessage("You already have an active connection request.");
+        return;
+      }
+
+      if (existingRequest) {
+        const { error } = await supabase
+          .from("connections")
+          .update({
+            introduction: cleanIntroduction,
+            status: "pending",
+            created_at: new Date().toISOString(),
+          })
+          .eq("id", existingRequest.id);
+
+        if (error) throw error;
+
         setExistingRequest({
           id: existingRequest.id,
           status: "pending",
         });
+      } else {
+        const { data, error } = await supabase
+          .from("connections")
+          .insert({
+            listing_id: listingId,
+            requester_id: userId,
+            owner_id: ownerId,
+            introduction: cleanIntroduction,
+            status: "pending",
+          })
+          .select("id,status")
+          .single();
+
+        if (error) throw error;
+
+        setExistingRequest(data as ExistingRequest);
       }
-    } else if (!existingRequest) {
-      const result = await supabase.from("connections").insert({
-        listing_id: listingId,
-        requester_id: userId,
-        owner_id: ownerId,
-        introduction: cleanIntroduction,
-        status: "pending",
-      });
 
-      error = result.error;
-
-      if (!error) {
-        setExistingRequest({
-          id: listingId,
-          status: "pending",
-        });
-      }
-    } else {
-      setMessage("You already have an active connection request.");
-      setSending(false);
-      return;
-    }
-
-    if (error) {
+      setIntroduction("");
+      setMessage("Your connection request has been sent successfully.");
+    } catch (error) {
       console.error("Connection request error:", error);
 
-      if (error.code === "23505") {
+      const dbError = error as { code?: string; message?: string };
+
+      if (dbError.code === "23505") {
         setMessage("You have already sent a request for this listing.");
-      } else if (error.code === "42501") {
+      } else if (dbError.code === "42501") {
         setMessage("You are not permitted to perform this action.");
       } else {
-        setMessage(error.message || "Could not send your request.");
+        setMessage(
+          dbError.message || "Could not send your request. Please try again."
+        );
       }
-
+    } finally {
       setSending(false);
-      return;
     }
-
-    setIntroduction("");
-    setMessage("Your connection request has been sent successfully.");
-    setSending(false);
   }
 
   if (loading) {
-    return <p>Checking connection status...</p>;
+    return <p className="muted">Checking connection status...</p>;
   }
 
   if (!userId) {
@@ -192,11 +212,7 @@ export default function ConnectionRequestForm({
   }
 
   if (userId === ownerId) {
-    return (
-      <p className="text-sm text-gray-600">
-        This is your listing.
-      </p>
-    );
+    return <p className="muted">This is your listing.</p>;
   }
 
   if (existingRequest?.status === "accepted") {
@@ -217,9 +233,12 @@ export default function ConnectionRequestForm({
 
   if (existingRequest?.status === "pending") {
     return (
-      <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-        Your connection request is awaiting a response.
-      </p>
+      <div className="space-y-3">
+        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+          Your connection request is awaiting a response.
+        </p>
+        {message && <p className="muted">{message}</p>}
+      </div>
     );
   }
 
@@ -232,8 +251,8 @@ export default function ConnectionRequestForm({
           {isResubmission ? "Send another request" : "Request a connection"}
         </h3>
         <p className="mt-1 text-sm text-gray-600">
-          Introduce yourself and explain how you could contribute or what
-          you would like to discuss.
+          Introduce yourself and explain what you would like to discuss or
+          contribute.
         </p>
       </div>
 
@@ -257,6 +276,15 @@ export default function ConnectionRequestForm({
         <p className="text-sm text-gray-700" role="status">
           {message}
         </p>
+      )}
+
+      {verificationRequired && (
+        <Link
+          href="/verification"
+          className="inline-flex rounded-lg bg-black px-4 py-2 text-sm font-medium text-white"
+        >
+          Complete identity verification
+        </Link>
       )}
 
       <button

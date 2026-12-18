@@ -49,7 +49,8 @@ export default function Header() {
     }
 
     async function checkSession() {
-    const { data, error } = await client!.auth.getSession();
+      const { data, error } = await client!.auth.getSession();
+
       if (!mounted) return;
 
       if (error) {
@@ -72,7 +73,6 @@ export default function Header() {
       setSignedIn(!!session);
       setCheckingSession(false);
 
-      // Run notification queries outside the auth callback.
       queueMicrotask(() => {
         if (mounted) {
           void loadUnreadCount(session?.user.id ?? null);
@@ -80,7 +80,6 @@ export default function Header() {
       });
     });
 
-    // Refresh the unread count when the browser tab becomes active.
     function handleVisibilityChange() {
       if (document.visibilityState === "visible") {
         void checkSession();
@@ -132,21 +131,28 @@ export default function Header() {
 
       <nav>
         <Link href="/discover">Discover</Link>
+
         <Link href="/post">I have an idea</Link>
+
         <Link href="/post?type=offer">
           I&apos;m looking to invest
         </Link>
-        <Link href="/messages">Messages</Link>
 
         {signedIn && (
-          <Link href="/notifications" className="notification-nav-link">
-            Notifications
-            {unreadCount > 0 && (
-              <span className="notification-badge">
-                {unreadCount > 99 ? "99+" : unreadCount}
-              </span>
-            )}
-          </Link>
+          <>
+            <Link href="/my-listings">My Listings</Link>
+
+            <Link href="/messages">Messages</Link>
+
+            <Link href="/notifications" className="notification-nav-link">
+              Notifications
+              {unreadCount > 0 && (
+                <span className="notification-badge">
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              )}
+            </Link>
+          </>
         )}
       </nav>
 

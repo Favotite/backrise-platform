@@ -12,7 +12,17 @@ const industries = [
   "Education",
   "Energy",
   "Logistics",
-  "Food",
+  "Health",
+  "Finance",
+  "Real Estate",
+  "Manufacturing",
+  "Transportation",
+  "Food & Beverage",
+  "Fashion",
+  "Media & Entertainment",
+  "Retail",
+  "Professional Services",
+  "Design",
   "Other",
 ];
 
@@ -27,6 +37,10 @@ const supportOptions = [
   "Marketer",
   "Operations partner",
   "Equipment",
+  "Business partnership",
+  "Technical expertise",
+  "Marketing",
+  "Other",
 ];
 
 const locations = [
@@ -43,7 +57,7 @@ type ListingRow = {
   title: string;
   summary: string;
   category: string;
-  stage: string;
+  stage: string | null;
   location: string | null;
   support_needed: string[] | null;
   promoted_until: string | null;
@@ -53,6 +67,7 @@ type ListingRow = {
 
 type DiscoverListing = {
   id: string;
+  kind: string;
   title: string;
   summary: string;
   category: string;
@@ -86,7 +101,7 @@ export default function Discover() {
   const [selectedSupport, setSelectedSupport] = useState<string[]>([]);
   const [selectedLocations, setSelectedLocations] = useState<string[]>([]);
   const [verified, setVerified] = useState(false);
-  const [tab, setTab] = useState("Ideas seeking support");
+  const [tab, setTab] = useState<"idea" | "offer">("idea");
 
   async function loadListings() {
     if (!supabase) {
@@ -115,7 +130,6 @@ export default function Discover() {
           error.message ||
             "We couldn't load opportunities right now. Please try again."
         );
-        setLoading(false);
         return;
       }
 
@@ -123,7 +137,6 @@ export default function Discover() {
 
       if (rows.length === 0) {
         setListings([]);
-        setLoading(false);
         return;
       }
 
@@ -184,10 +197,11 @@ export default function Discover() {
 
       const mappedListings: DiscoverListing[] = rows.map((item) => ({
         id: item.id,
+        kind: item.kind,
         title: item.title,
         summary: item.summary,
         category: item.category,
-        stage: item.stage,
+        stage: item.stage || "Not specified",
         location: item.location || "Location not specified",
         needs: getNeeds(item.support_needed),
         owner: profileMap.get(item.owner_id) || "Backrise member",
@@ -198,8 +212,9 @@ export default function Discover() {
         full_access: item.full_access === true,
       }));
 
+      // Keep the database order: active promoted listings are already
+      // prioritised and rotated by get_discover_listings().
       setListings(mappedListings);
-      setLoading(false);
     } catch (error) {
       console.error("Unexpected Discover error:", error);
 
@@ -208,7 +223,7 @@ export default function Discover() {
           ? error.message
           : "An unexpected error occurred while loading opportunities."
       );
-
+    } finally {
       setLoading(false);
     }
   }
@@ -239,7 +254,10 @@ export default function Discover() {
   }
 
   const results = useMemo(() => {
+    // Array.filter preserves the original database ranking.
     return listings.filter((listing) => {
+      if (listing.kind !== tab) return false;
+
       const searchText = [
         listing.title,
         listing.summary,
@@ -261,6 +279,7 @@ export default function Discover() {
         normalise(listing.category) === normalise(industry);
 
       const matchesStage =
+        tab === "offer" ||
         selectedStages.length === 0 ||
         selectedStages.some(
           (item) => normalise(item) === normalise(listing.stage)
@@ -295,6 +314,7 @@ export default function Discover() {
     });
   }, [
     listings,
+    tab,
     q,
     industry,
     selectedStages,
@@ -303,6 +323,18 @@ export default function Discover() {
     verified,
   ]);
 
+  const ideaCount = listings.filter(
+    (listing) => listing.kind === "idea"
+  ).length;
+
+  const offerCount = listings.filter(
+    (listing) => listing.kind === "offer"
+  ).length;
+
+  const promotedCount = results.filter(
+    (listing) => listing.promoted
+  ).length;
+
   const activeFilters =
     industry !== "All" ||
     selectedStages.length > 0 ||
@@ -310,6 +342,8 @@ export default function Discover() {
     selectedLocations.length > 0 ||
     verified ||
     q.trim() !== "";
+
+  const isOfferTab = tab === "offer";
 
   return (
     <div className="page-wrap">
@@ -358,25 +392,31 @@ export default function Discover() {
             </select>
           </div>
 
-          <div className="filter-group">
-            <h4>Business stage</h4>
+          {!isOfferTab && (
+            <div className="filter-group">
+              <h4>Business stage</h4>
 
-            {stages.map((item) => (
-              <label key={item}>
-                <input
-                  type="checkbox"
-                  checked={selectedStages.includes(item)}
-                  onChange={() =>
-                    toggleSelection(item, selectedStages, setSelectedStages)
-                  }
-                />{" "}
-                {item}
-              </label>
-            ))}
-          </div>
+              {stages.map((item) => (
+                <label key={item}>
+                  <input
+                    type="checkbox"
+                    checked={selectedStages.includes(item)}
+                    onChange={() =>
+                      toggleSelection(
+                        item,
+                        selectedStages,
+                        setSelectedStages
+                      )
+                    }
+                  />{" "}
+                  {item}
+                </label>
+              ))}
+            </div>
+          )}
 
           <div className="filter-group">
-            <h4>Support needed</h4>
+            <h4>{isOfferTab ? "Support offered" : "Support needed"}</h4>
 
             {supportOptions.map((item) => (
               <label key={item}>
@@ -390,10 +430,10 @@ export default function Discover() {
                       setSelectedSupport
                     )
                   }
-                />{" "}
-                {item}
-              </label>
-            ))}
+                  />{" "}
+                  {item}
+                </label>
+              ))}
           </div>
 
           <div className="filter-group">
@@ -434,25 +474,21 @@ export default function Discover() {
             <button
               type="button"
               className={`button ${
-                tab === "Ideas seeking support"
-                  ? "button-dark"
-                  : "button-outline"
+                tab === "idea" ? "button-dark" : "button-outline"
               }`}
-              onClick={() => setTab("Ideas seeking support")}
+              onClick={() => setTab("idea")}
             >
-              Ideas seeking support
+              Ideas seeking support ({ideaCount})
             </button>
 
             <button
               type="button"
               className={`button ${
-                tab === "Investors and supporters"
-                  ? "button-dark"
-                  : "button-outline"
+                tab === "offer" ? "button-dark" : "button-outline"
               }`}
-              onClick={() => setTab("Investors and supporters")}
+              onClick={() => setTab("offer")}
             >
-              Investors and supporters
+              Investors and supporters ({offerCount})
             </button>
           </div>
 
@@ -460,146 +496,206 @@ export default function Discover() {
             <input
               className="field"
               type="search"
-              placeholder="Search ideas, industries, skills or locations..."
+              placeholder={
+                isOfferTab
+                  ? "Search investors, skills, support or locations..."
+                  : "Search ideas, industries, skills or locations..."
+              }
               value={q}
               onChange={(event) => setQ(event.target.value)}
             />
 
             <span className="tag">
-              {tab === "Ideas seeking support"
-                ? `${results.length} results`
-                : "Coming soon"}
+              {results.length} results
             </span>
           </div>
 
-          {tab === "Ideas seeking support" ? (
-            <>
-              {loading ? (
-                <div className="empty-state">
-                  <p>Loading opportunities...</p>
-                </div>
-              ) : loadError ? (
-                <div className="empty-state">
-                  <h3>Unable to load opportunities</h3>
-                  <p>{loadError}</p>
+          {promotedCount > 0 && !loading && !loadError && (
+            <p className="muted" style={{ margin: "0 0 16px" }}>
+              {promotedCount} promoted{" "}
+              {promotedCount === 1 ? "listing" : "listings"} in these results.
+            </p>
+          )}
 
-                  <button
-                    type="button"
-                    className="button button-outline"
-                    onClick={() => void loadListings()}
-                  >
-                    Try again
-                  </button>
-                </div>
-              ) : results.length > 0 ? (
-                <div className="listing-grid">
-                  {results.map((listing, index) => (
-                    <article className="listing-card" key={listing.id}>
-                      <div
-                        className={`listing-visual ${
-                          index % 3 === 1
-                            ? "violet"
-                            : index % 3 === 2
-                              ? "yellow"
-                              : ""
-                        }`}
-                      />
+          <p className="muted" style={{ fontSize: 12, marginBottom: 18 }}>
+            Promoted listings receive priority placement. Promotion increases
+            visibility but does not guarantee views, funding or investment.
+          </p>
 
-                      <div className="listing-content">
-                        {listing.promoted && (
-                          <span className="tag promoted">
-                            Promoted
-                          </span>
-                        )}
+          {loading ? (
+            <div className="empty-state">
+              <p>Loading opportunities...</p>
+            </div>
+          ) : loadError ? (
+            <div className="empty-state">
+              <h3>Unable to load opportunities</h3>
+              <p>{loadError}</p>
 
-                        <h3>{listing.title}</h3>
+              <button
+                type="button"
+                className="button button-outline"
+                onClick={() => void loadListings()}
+              >
+                Try again
+              </button>
+            </div>
+          ) : results.length > 0 ? (
+            <div className="listing-grid">
+              {results.map((listing, index) => (
+                <article
+                  className={`listing-card ${
+                    listing.promoted ? "promoted-listing" : ""
+                  }`}
+                  key={listing.id}
+                >
+                  <div
+                    className={`listing-visual ${
+                      listing.promoted
+                        ? "promoted-visual"
+                        : index % 3 === 1
+                          ? "violet"
+                          : index % 3 === 2
+                            ? "yellow"
+                            : ""
+                    }`}
+                  />
 
-                        <p>{listing.summary}</p>
+                  <div className="listing-content">
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: 8,
+                        marginBottom: 10,
+                      }}
+                    >
+                      <span className="tag">
+                        {isOfferTab
+                          ? "Support offer"
+                          : "Idea seeking support"}
+                      </span>
 
-                        {!listing.full_access && (
-                          <p className="muted">
-                            You&apos;re viewing a public preview. Verify your
-                            identity and request access to unlock protected
-                            opportunity details.
-                          </p>
-                        )}
+                      {listing.promoted && (
+                        <span
+                          className="tag promoted"
+                          aria-label="Paid promoted listing"
+                        >
+                          ✦ Promoted
+                        </span>
+                      )}
+                    </div>
+
+                    <h3>{listing.title}</h3>
+
+                    <p>{listing.summary}</p>
+
+                    {!listing.full_access && (
+                      <p className="muted">
+                        You&apos;re viewing a public preview. Verify your
+                        identity and request access to unlock protected
+                        opportunity details.
+                      </p>
+                    )}
+
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: 8,
+                        margin: "12px 0",
+                      }}
+                    >
+                      {listing.stage !== "Not specified" && !isOfferTab && (
+                        <span className="tag">{listing.stage}</span>
+                      )}
+
+                      <span className="tag">{listing.category}</span>
+                      <span className="tag">{listing.location}</span>
+                    </div>
+
+                    {listing.needs.length > 0 && (
+                      <div style={{ margin: "12px 0" }}>
+                        <small className="muted">
+                          {isOfferTab ? "Offering" : "Looking for"}
+                        </small>
 
                         <div
                           style={{
                             display: "flex",
                             flexWrap: "wrap",
                             gap: 8,
-                            margin: "12px 0",
+                            marginTop: 8,
                           }}
                         >
-                          <span className="tag">{listing.stage}</span>
-                          <span className="tag">{listing.category}</span>
-                          <span className="tag">{listing.location}</span>
-                        </div>
-
-                        <div className="owner-row">
-                          <span>
-                            {listing.owner}
-                            <br />
-                            <small className="verified">
-                              {listing.verified
-                                ? "✓ Verified"
-                                : "Not verified"}
-                            </small>
-                          </span>
-
-                          <Link
-                            className="button button-outline"
-                            href={`/listing/${listing.id}`}
-                          >
-                            View
-                          </Link>
+                          {listing.needs.map((need) => (
+                            <span className="tag" key={need}>
+                              {need}
+                            </span>
+                          ))}
                         </div>
                       </div>
-                    </article>
-                  ))}
-                </div>
-              ) : (
-                <div className="empty-state">
-                  <h3>
-                    {listings.length === 0
-                      ? "No published ideas yet"
-                      : "No matching opportunities"}
-                  </h3>
+                    )}
 
-                  <p>
-                    {listings.length === 0
-                      ? "New published opportunities will appear here."
-                      : "Try changing your search or removing some filters."}
-                  </p>
+                    <div className="owner-row">
+                      <span>
+                        {listing.owner}
+                        <br />
+                        <small className="verified">
+                          {listing.verified
+                            ? "✓ Verified"
+                            : "Not verified"}
+                        </small>
+                      </span>
 
-                  {listings.length > 0 && (
-                    <button
-                      type="button"
-                      className="button button-outline"
-                      onClick={clearFilters}
-                    >
-                      Clear filters
-                    </button>
-                  )}
-                </div>
-              )}
-            </>
+                      <Link
+                        className="button button-outline"
+                        href={`/listing/${listing.id}`}
+                      >
+                        View
+                      </Link>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
           ) : (
             <div className="empty-state">
-              <h3>Discover investors and supporters</h3>
+              <h3>
+                {isOfferTab
+                  ? listings.some((listing) => listing.kind === "offer")
+                    ? "No matching offers"
+                    : "No investor or supporter offers yet"
+                  : listings.some((listing) => listing.kind === "idea")
+                    ? "No matching ideas"
+                    : "No published ideas yet"}
+              </h3>
 
               <p>
-                Investor and supporter profiles will appear here when member
-                profiles and offers are connected to the database.
+                {activeFilters
+                  ? "Try changing your search or removing some filters."
+                  : isOfferTab
+                    ? "Members who have capital, skills or other support to offer will appear here."
+                    : "New published ideas will appear here when members share them."}
               </p>
 
-              <Link
-                className="button button-outline"
-                href="/post?type=offer"
-              >
-                Create an offer
-              </Link>
+              {activeFilters && (
+                <button
+                  type="button"
+                  className="button button-outline"
+                  onClick={clearFilters}
+                >
+                  Clear filters
+                </button>
+              )}
+
+              {!activeFilters && (
+                <Link
+                  className="button button-outline"
+                  href={isOfferTab ? "/post?type=offer" : "/post"}
+                >
+                  {isOfferTab ? "Create a support offer" : "Publish an idea"}
+                </Link>
+              )}
             </div>
           )}
         </section>
