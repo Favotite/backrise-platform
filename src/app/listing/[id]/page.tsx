@@ -115,17 +115,38 @@ export default async function Listing({
   }
 
   let totalViews = 0;
+  let totalImpressions = 0;
 
+  // Analytics are queried only for the listing owner.
   if (isOwner) {
-    const { count, error: countError } = await supabase
-      .from("listing_views")
-      .select("id", { count: "exact", head: true })
-      .eq("listing_id", item.id);
+    const [
+      { count: viewCount, error: countError },
+      { count: impressionCount, error: impressionCountError },
+    ] = await Promise.all([
+      supabase
+        .from("listing_views")
+        .select("id", { count: "exact", head: true })
+        .eq("listing_id", item.id),
+
+      supabase
+        .from("listing_impressions")
+        .select("id", { count: "exact", head: true })
+        .eq("listing_id", item.id),
+    ]);
 
     if (countError) {
       console.error("Listing view count error:", countError);
     } else {
-      totalViews = count ?? 0;
+      totalViews = viewCount ?? 0;
+    }
+
+    if (impressionCountError) {
+      console.error(
+        "Listing impression count error:",
+        impressionCountError
+      );
+    } else {
+      totalImpressions = impressionCount ?? 0;
     }
   }
 
@@ -398,20 +419,57 @@ export default async function Listing({
           {isOwner && (
             <article className="panel">
               <h3>Listing performance</h3>
-              <p
+
+              <div
                 style={{
-                  fontSize: 32,
-                  fontWeight: 700,
-                  margin: "12px 0 4px",
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: 12,
+                  marginTop: 16,
                 }}
               >
-                {totalViews.toLocaleString()}
-              </p>
-              <p className="muted">Views in total</p>
-              <small className="muted">
-                Counts signed-in visitors, excluding your own visits. Each
-                visitor is counted once every 24 hours.
-              </small>
+                <div>
+                  <p
+                    style={{
+                      fontSize: 30,
+                      fontWeight: 700,
+                      margin: "0 0 4px",
+                    }}
+                  >
+                    {totalImpressions.toLocaleString()}
+                  </p>
+                  <p className="muted">Impressions</p>
+                </div>
+
+                <div>
+                  <p
+                    style={{
+                      fontSize: 30,
+                      fontWeight: 700,
+                      margin: "0 0 4px",
+                    }}
+                  >
+                    {totalViews.toLocaleString()}
+                  </p>
+                  <p className="muted">Views</p>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  borderTop: "1px solid var(--border, #e5e7eb)",
+                  marginTop: 14,
+                  paddingTop: 12,
+                }}
+              >
+                <small className="muted">
+                  Impressions count when your listing card is seen in Discover.
+                  Views count when someone opens the listing. Both count
+                  signed-in visitors, exclude your own activity and record the
+                  same visitor once per listing every 24 hours.
+                </small>
+              </div>
+
               <Link
                 href={`/listing/${item.id}/edit`}
                 className="button button-outline"

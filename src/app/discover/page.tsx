@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 
@@ -103,8 +103,12 @@ export default function Discover() {
   const [verified, setVerified] = useState(false);
   const [tab, setTab] = useState<"idea" | "offer">("idea");
 
+  const recordedImpressions = useRef<Set<string>>(new Set());
+
   async function loadListings() {
-    if (!supabase) {
+    const client = supabase;
+
+    if (!client) {
       setLoadError("The database connection is not configured.");
       setLoading(false);
       return;
@@ -114,7 +118,7 @@ export default function Discover() {
     setLoadError("");
 
     try {
-      const { data, error } = await supabase.rpc(
+      const { data, error } = await client.rpc(
         "get_discover_listings"
       );
 
@@ -144,7 +148,7 @@ export default function Discover() {
         ...new Set(rows.map((item) => item.owner_id)),
       ];
 
-      const { data: profileData, error: profileError } = await supabase
+      const { data: profileData, error: profileError } = await client
         .from("profiles")
         .select("id, full_name")
         .in("id", ownerIds);
@@ -170,7 +174,7 @@ export default function Discover() {
       const verificationResults = await Promise.all(
         ownerIds.map(async (ownerId) => {
           const { data: isVerified, error: verificationError } =
-            await supabase!.rpc("is_user_verified", {
+            await client.rpc("is_user_verified", {
               target_user_id: ownerId,
             });
 
@@ -212,8 +216,6 @@ export default function Discover() {
         full_access: item.full_access === true,
       }));
 
-      // Keep the database order: active promoted listings are already
-      // prioritised and rotated by get_discover_listings().
       setListings(mappedListings);
     } catch (error) {
       console.error("Unexpected Discover error:", error);
@@ -231,6 +233,79 @@ export default function Discover() {
   useEffect(() => {
     void loadListings();
   }, []);
+
+  // Record an impression when at least 50% of a listing card is visible.
+  useEffect(() => {
+    if (!supabase) return;
+
+    // Explicitly narrow the nullable Supabase client for nested functions.
+    const client = supabase as NonNullable<typeof supabase>;
+
+    if (listings.length === 0) return;
+
+    let cancelled = false;
+    let observer: IntersectionObserver | null = null;
+
+    async function observeListings() {
+      const {
+        data: { user },
+        error,
+      } = await client.auth.getUser();
+
+      if (cancelled || error || !user) return;
+
+      observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting || entry.intersectionRatio < 0.5) {
+              return;
+            }
+
+            const element = entry.target as HTMLElement;
+            const listingId = element.dataset.impressionListingId;
+
+            if (
+              !listingId ||
+              recordedImpressions.current.has(listingId)
+            ) {
+              return;
+            }
+
+            recordedImpressions.current.add(listingId);
+
+            void client
+              .rpc("record_listing_impression", {
+                p_listing_id: listingId,
+              })
+              .then(({ error: impressionError }) => {
+                if (impressionError) {
+                  recordedImpressions.current.delete(listingId);
+
+                  console.error(
+                    "Impression recording error:",
+                    impressionError
+                  );
+                }
+              });
+
+            observer?.unobserve(element);
+          });
+        },
+        { threshold: 0.5 }
+      );
+
+      document
+        .querySelectorAll<HTMLElement>("[data-impression-listing-id]")
+        .forEach((element) => observer?.observe(element));
+    }
+
+    void observeListings();
+
+    return () => {
+      cancelled = true;
+      observer?.disconnect();
+    };
+  }, [listings]);
 
   function toggleSelection(
     value: string,
@@ -254,7 +329,6 @@ export default function Discover() {
   }
 
   const results = useMemo(() => {
-    // Array.filter preserves the original database ranking.
     return listings.filter((listing) => {
       if (listing.kind !== tab) return false;
 
@@ -430,10 +504,10 @@ export default function Discover() {
                       setSelectedSupport
                     )
                   }
-                  />{" "}
-                  {item}
-                </label>
-              ))}
+                />{" "}
+                {item}
+              </label>
+            ))}
           </div>
 
           <div className="filter-group">
@@ -505,9 +579,7 @@ export default function Discover() {
               onChange={(event) => setQ(event.target.value)}
             />
 
-            <span className="tag">
-              {results.length} results
-            </span>
+            <span className="tag">{results.length} results</span>
           </div>
 
           {promotedCount > 0 && !loading && !loadError && (
@@ -547,6 +619,7 @@ export default function Discover() {
                     listing.promoted ? "promoted-listing" : ""
                   }`}
                   key={listing.id}
+                  data-impression-listing-id={listing.id}
                 >
                   <div
                     className={`listing-visual ${

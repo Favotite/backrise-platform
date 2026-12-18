@@ -9,6 +9,7 @@ type Stats = {
   listings: number;
   users: number;
   verifications: number;
+  pendingVerifications: number;
 };
 
 export default function Admin() {
@@ -16,10 +17,12 @@ export default function Admin() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
+
   const [stats, setStats] = useState<Stats>({
     listings: 0,
     users: 0,
     verifications: 0,
+    pendingVerifications: 0,
   });
 
   useEffect(() => {
@@ -30,7 +33,10 @@ export default function Admin() {
         return;
       }
 
-      const { data: { user }, error } = await supabase.auth.getUser();
+      const {
+        data: { user },
+        error,
+      } = await supabase.auth.getUser();
 
       if (error || !user) {
         setLoading(false);
@@ -43,7 +49,8 @@ export default function Admin() {
       const admin =
         metadata.role === "admin" ||
         metadata.is_admin === true ||
-        (Array.isArray(metadata.roles) && metadata.roles.includes("admin"));
+        (Array.isArray(metadata.roles) &&
+          metadata.roles.includes("admin"));
 
       if (!admin) {
         setLoading(false);
@@ -52,28 +59,47 @@ export default function Admin() {
 
       setIsAdmin(true);
 
-      const [listingsResult, usersResult, verificationsResult] =
-        await Promise.all([
-          supabase.from("listings").select("id", { count: "exact", head: true }),
-          supabase.from("profiles").select("id", { count: "exact", head: true }),
-          supabase.from("verifications").select("id", { count: "exact", head: true }),
-        ]);
+      const [
+        listingsResult,
+        usersResult,
+        verificationsResult,
+        pendingResult,
+      ] = await Promise.all([
+        supabase.from("listings").select("id", {
+          count: "exact",
+          head: true,
+        }),
+        supabase.from("profiles").select("id", {
+          count: "exact",
+          head: true,
+        }),
+        supabase.from("verifications").select("id", {
+          count: "exact",
+          head: true,
+        }),
+        supabase
+          .from("verifications")
+          .select("id", { count: "exact", head: true })
+          .eq("status", "pending"),
+      ]);
 
       const errors = [
         listingsResult.error,
         usersResult.error,
         verificationsResult.error,
+        pendingResult.error,
       ].filter(Boolean);
 
       setStats({
         listings: listingsResult.count ?? 0,
         users: usersResult.count ?? 0,
         verifications: verificationsResult.count ?? 0,
+        pendingVerifications: pendingResult.count ?? 0,
       });
 
       if (errors.length > 0) {
         setMessage(
-          "Some statistics could not be loaded. Check your Supabase admin read policies and table names."
+          "Some statistics could not be loaded. Check your Supabase admin policies."
         );
       }
 
@@ -108,7 +134,9 @@ export default function Admin() {
           {email ? (
             <p>Signed in as {email}</p>
           ) : (
-            <p>You need to sign in with an authorised administrator account.</p>
+            <p>
+              You need to sign in with an authorised administrator account.
+            </p>
           )}
 
           <Link className="button button-dark" href="/login">
@@ -126,6 +154,7 @@ export default function Admin() {
   return (
     <div className="page-wrap">
       <h1 className="page-title">Administration</h1>
+
       <p className="muted">
         Backrise platform overview and management.
       </p>
@@ -155,6 +184,16 @@ export default function Admin() {
         <div className="panel">
           <p className="muted">Verification records</p>
           <h2 style={{ fontSize: 30 }}>{stats.verifications}</h2>
+        </div>
+
+        <div className="panel">
+          <p className="muted">Awaiting review</p>
+          <h2 style={{ fontSize: 30, color: "#d97706" }}>
+            {stats.pendingVerifications}
+          </h2>
+          <Link href="/admin/verifications">
+            Review applications
+          </Link>
         </div>
       </div>
 
@@ -194,9 +233,12 @@ export default function Admin() {
         <div className="panel">
           <h3>Verification management</h3>
           <p className="muted">
-            Review identity verification requests and their status.
+            Review submitted identity documents and approve or reject
+            applications.
           </p>
-          <Link href="/verification">View verification</Link>
+          <Link href="/admin/verifications">
+            Manage verifications
+          </Link>
         </div>
 
         <div className="panel">
@@ -210,8 +252,8 @@ export default function Admin() {
 
       <div className="notice" style={{ marginTop: 24 }}>
         Admin dashboard access must also be enforced through server-side
-        authorization and Supabase Row Level Security policies. This page&apos;s
-        client-side check is not a security boundary.
+        authorization and Supabase Row Level Security policies. This
+        page&apos;s client-side check is not a security boundary.
       </div>
     </div>
   );
