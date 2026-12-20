@@ -134,10 +134,8 @@ export default function Settings() {
         throw new Error("Notification permission was not granted.");
       }
 
-      // Convert the VAPID public key.
       const decodedKey = urlBase64ToUint8Array(publicKey);
 
-      // Safe diagnostics: never print the actual key.
       console.log("Backrise VAPID diagnostics:", {
         decodedLength: decodedKey.length,
         firstByte: decodedKey[0],
@@ -153,7 +151,6 @@ export default function Settings() {
         );
       }
 
-      // Register and wait for the service worker.
       const registration =
         await navigator.serviceWorker.register("/sw.js");
 
@@ -162,7 +159,6 @@ export default function Settings() {
       const existingSubscription =
         await registration.pushManager.getSubscription();
 
-      // Create a new subscription if one does not already exist.
       const subscription =
         existingSubscription ||
         await registration.pushManager.subscribe({
@@ -170,7 +166,6 @@ export default function Settings() {
           applicationServerKey: decodedKey.buffer,
         });
 
-      // Save the subscription to Backrise.
       const response = await fetch("/api/push/subscribe", {
         method: "POST",
         headers: {
@@ -394,6 +389,9 @@ export default function Settings() {
           <a href="#privacy" className={styles.sidebarLink}>
             Privacy & policies
           </a>
+          <a href="#support" className={styles.sidebarLink}>
+            Customer support
+          </a>
           <a href="#signout" className={styles.sidebarLink}>
             Sign out
           </a>
@@ -401,11 +399,13 @@ export default function Settings() {
           <div className={styles.helpBox}>
             <strong>Need some help?</strong>
             <p>
-              Our support team is available if you need assistance.
+              Our team can assist with accounts, verification,
+              payments and technical issues.
             </p>
-            <a href="mailto:backrise24@gmail.com">
-              Contact support →
+            <a href="mailto:backrise24@gmail.com?subject=Backrise%20Support%20Request">
+              Email Backrise Support →
             </a>
+            <small>backrise24@gmail.com</small>
           </div>
         </aside>
 
@@ -633,6 +633,53 @@ export default function Settings() {
                 </span>
                 <span>↗</span>
               </a>
+            </div>
+          </section>
+
+          <section className={styles.card} id="support">
+            <div className={styles.cardHeading}>
+              <div className={styles.iconTile}>05</div>
+              <div>
+                <h2>Customer support</h2>
+                <p>
+                 We&apos;re here to help when you experience a problem
+                  using Backrise.
+                </p>
+              </div>
+            </div>
+
+            <div className={styles.formBody}>
+              <p className={styles.helper}>
+                Contact our support team for assistance with:
+              </p>
+
+              <ul className={styles.supportList}>
+                <li>Account access and password problems</li>
+                <li>Identity verification and account status</li>
+                <li>Payments, subscriptions and promoted listings</li>
+                <li>Messages, connections and notifications</li>
+                <li>Technical issues and reporting a problem</li>
+              </ul>
+
+              <div className={styles.supportContact}>
+                <div>
+                  <strong>Email support</strong>
+                  <p>backrise24@gmail.com</p>
+                </div>
+
+                <a
+                  className={styles.primaryButton}
+                  href="mailto:backrise24@gmail.com?subject=Backrise%20Support%20Request"
+                >
+                  Contact support
+                </a>
+              </div>
+
+              <p className={styles.helper}>
+                When contacting us, include a brief description of
+                the problem. Never send your password or payment
+                card details by email.
+              </p>
             </div>
           </section>
 

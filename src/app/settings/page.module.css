@@ -101,6 +101,13 @@
   font-weight: 800;
 }
 
+.helpBox small {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
 .content {
   display: grid;
   gap: 18px;
@@ -374,6 +381,38 @@
   font-size: 11px;
 }
 
+.supportList {
+  margin: 12px 0 20px;
+  padding-left: 20px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 2;
+}
+
+.supportContact {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 17px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #f7fafb;
+}
+
+.supportContact strong {
+  color: var(--navy);
+  font-size: 14px;
+}
+
+.supportContact p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
 .signoutCard {
   display: flex;
   justify-content: space-between;
@@ -426,6 +465,7 @@
     position: static;
     display: flex;
     flex-direction: row;
+    flex-wrap: wrap;
     gap: 7px;
     margin-bottom: 17px;
     padding: 10px;
@@ -438,8 +478,7 @@
     display: none;
   }
 
-  .sidebarTitle,
-  .helpBox {
+  .sidebarTitle {
     display: none;
   }
 
@@ -448,6 +487,12 @@
     padding: 9px 11px;
     border: 1px solid var(--line);
     font-size: 11px;
+  }
+
+  .helpBox {
+    display: block;
+    flex: 0 0 100%;
+    margin-top: 12px;
   }
 
   .card {
@@ -483,6 +528,16 @@
   .dangerButton {
     width: 100%;
     min-height: 45px;
+  }
+
+  .supportContact {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .supportContact .primaryButton {
+    width: 100%;
+    text-align: center;
   }
 
   .signoutCard {
