@@ -9,13 +9,16 @@ type Notification = {
   id: string;
   type: string;
   title: string;
-  body: string;
+  body: string | null;
+  listing_id: string | null;
   read_at: string | null;
   created_at: string;
 };
 
-function getNotificationDestination(type: string) {
-  switch (type.toLowerCase()) {
+function getNotificationDestination(notification: Notification) {
+  const type = notification.type.toLowerCase();
+
+  switch (type) {
     case "message":
     case "new_message":
       return { href: "/messages", label: "Open messages" };
@@ -26,10 +29,23 @@ function getNotificationDestination(type: string) {
     case "connection_declined":
       return { href: "/connections", label: "View connections" };
 
+    case "promotion_activated":
+      return notification.listing_id
+        ? {
+            href: `/listing/${notification.listing_id}`,
+            label: "View promoted listing",
+          }
+        : { href: "/discover", label: "Explore opportunities" };
+
     case "listing":
     case "listing_update":
     case "listing_approved":
-      return { href: "/discover", label: "Explore opportunities" };
+      return notification.listing_id
+        ? {
+            href: `/listing/${notification.listing_id}`,
+            label: "View listing",
+          }
+        : { href: "/discover", label: "Explore opportunities" };
 
     case "verification":
     case "verification_update":
@@ -73,7 +89,7 @@ export default function Notifications() {
 
     const { data, error: fetchError } = await supabase
       .from("notifications")
-      .select("id, type, title, body, read_at, created_at")
+      .select("id, type, title, body, listing_id, read_at, created_at")
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(100);
@@ -255,7 +271,8 @@ export default function Notifications() {
           }}
         >
           {notifications.map((notification) => {
-            const destination = getNotificationDestination(notification.type);
+            const destination =
+              getNotificationDestination(notification);
 
             return (
               <article
@@ -290,7 +307,9 @@ export default function Notifications() {
                   <h2 style={{ fontSize: 16, margin: 0 }}>
                     <Link
                       href={destination.href}
-                      onClick={() => void markAsRead(notification.id)}
+                      onClick={() =>
+                        void markAsRead(notification.id)
+                      }
                       style={{
                         color: "inherit",
                         textDecoration: "none",
@@ -318,7 +337,9 @@ export default function Notifications() {
                   >
                     <Link
                       href={destination.href}
-                      onClick={() => void markAsRead(notification.id)}
+                      onClick={() =>
+                        void markAsRead(notification.id)
+                      }
                     >
                       {destination.label}
                     </Link>
@@ -326,7 +347,9 @@ export default function Notifications() {
                     {!notification.read_at && (
                       <button
                         type="button"
-                        onClick={() => void markAsRead(notification.id)}
+                        onClick={() =>
+                          void markAsRead(notification.id)
+                        }
                         disabled={busy}
                         style={{
                           border: 0,

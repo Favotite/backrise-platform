@@ -18,9 +18,7 @@ export default function Header() {
       return;
     }
 
-    // Keep a safely narrowed client reference for nested functions.
     const client = supabase as NonNullable<typeof supabase>;
-
     let mounted = true;
     let activeUserId: string | null = null;
 
@@ -53,19 +51,13 @@ export default function Header() {
       if (!mounted || activeUserId !== userId) return;
 
       if (notificationError) {
-        console.error(
-          "Header notifications error:",
-          notificationError.message
-        );
+        console.error("Header notifications error:", notificationError.message);
       } else {
         setUnreadCount(count ?? 0);
       }
 
       if (verificationError) {
-        console.error(
-          "Header verification check error:",
-          verificationError.message
-        );
+        console.error("Header verification check error:", verificationError.message);
         setIsVerified(false);
       } else {
         setIsVerified(verificationStatus === true);
@@ -115,11 +107,7 @@ export default function Header() {
     return () => {
       mounted = false;
       subscription.unsubscribe();
-
-      document.removeEventListener(
-        "visibilitychange",
-        handleVisibilityChange
-      );
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, []);
 
@@ -159,23 +147,15 @@ export default function Header() {
 
       <nav>
         <Link href="/discover">Discover</Link>
-
         <Link href="/post">I have an idea</Link>
-
-        <Link href="/post?type=offer">
-          I&apos;m looking to invest
-        </Link>
+        <Link href="/post?type=offer">I&apos;m looking to invest</Link>
 
         {signedIn && (
           <>
             <Link href="/my-listings">My Listings</Link>
-
             <Link href="/messages">Messages</Link>
 
-            <Link
-              href="/notifications"
-              className="notification-nav-link"
-            >
+            <Link href="/notifications" className="notification-nav-link">
               Notifications
               {unreadCount > 0 && (
                 <span className="notification-badge">
@@ -201,6 +181,10 @@ export default function Header() {
               <>
                 <Link href="/profile" className="signin">
                   My profile
+                </Link>
+
+                <Link href="/settings" className="signin">
+                  Settings
                 </Link>
 
                 <button

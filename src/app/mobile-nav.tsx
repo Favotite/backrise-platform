@@ -8,6 +8,7 @@ import { supabase } from "@/lib/supabase";
 export default function MobileNav() {
   const [signedIn, setSignedIn] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [isVerified, setIsVerified] = useState(false);
 
   useEffect(() => {
     const client = supabase;
@@ -19,33 +20,54 @@ export default function MobileNav() {
 
     async function setup(userId: string | null) {
       if (!mounted || activeUserId === userId) return;
+      if (!client) return;
 
       activeUserId = userId;
-
       setSignedIn(!!userId);
 
       if (!userId) {
         setUnreadCount(0);
+        setIsVerified(false);
         return;
       }
 
-     const { count, error } = await client!
-        .from("notifications")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", userId)
-        .is("read_at", null);
+      const [
+        { count, error: notificationError },
+        { data: verificationStatus, error: verificationError },
+      ] = await Promise.all([
+        client
+          .from("notifications")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", userId)
+          .is("read_at", null),
+
+        client.rpc("is_user_verified", {
+          target_user_id: userId,
+        }),
+      ]);
 
       if (!mounted || activeUserId !== userId) return;
 
-      if (error) {
-        console.error("Mobile notifications error:", error.message);
-        return;
+      if (notificationError) {
+        console.error(
+          "Mobile notifications error:",
+          notificationError.message
+        );
+      } else {
+        setUnreadCount(count ?? 0);
       }
 
-      setUnreadCount(count ?? 0);
+      if (verificationError) {
+        console.error(
+          "Mobile verification error:",
+          verificationError.message
+        );
+        setIsVerified(false);
+      } else {
+        setIsVerified(verificationStatus === true);
+      }
     }
 
-    // Load the existing session.
     void client.auth.getSession().then(({ data, error }) => {
       if (!mounted) return;
 
@@ -57,7 +79,6 @@ export default function MobileNav() {
       void setup(data.session?.user.id ?? null);
     });
 
-    // Listen for authentication changes.
     const {
       data: { subscription },
     } = client.auth.onAuthStateChange((_event, session) => {
@@ -65,14 +86,10 @@ export default function MobileNav() {
 
       const userId = session?.user.id ?? null;
 
-      // Update React state immediately.
       setSignedIn(!!userId);
 
-      // Run Supabase queries after the auth callback finishes.
       Promise.resolve().then(() => {
-        if (mounted) {
-          void setup(userId);
-        }
+        if (mounted) void setup(userId);
       });
     });
 
@@ -97,12 +114,15 @@ export default function MobileNav() {
             className="mobile-notification-link"
           >
             Alerts
-
             {unreadCount > 0 && (
               <span className="notification-badge">
                 {unreadCount > 99 ? "99+" : unreadCount}
               </span>
             )}
+          </Link>
+
+          <Link href="/verification" className="mobile-verify-link">
+            {isVerified ? "✓ Verified" : "Get Verified"}
           </Link>
 
           <Link href="/profile">Profile</Link>
