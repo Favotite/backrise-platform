@@ -5,12 +5,20 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 
+type NavigationItem = {
+  label: string;
+  href: string;
+  badge?: number;
+  highlight?: boolean;
+};
+
 export default function Header() {
   const [signedIn, setSignedIn] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [isVerified, setIsVerified] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     if (!supabase) {
@@ -111,6 +119,22 @@ export default function Header() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+      }
+    }
+
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [menuOpen]);
+
   async function handleSignOut() {
     const client = supabase;
 
@@ -130,66 +154,82 @@ export default function Header() {
     setSignedIn(false);
     setUnreadCount(0);
     setIsVerified(false);
+    setMenuOpen(false);
     setSigningOut(false);
 
     window.location.href = "/";
   }
 
+  const navigationItems: NavigationItem[] = [
+    { label: "Discover", href: "/discover" },
+    { label: "I have an idea", href: "/post" },
+    { label: "I'm looking to invest", href: "/post?type=offer" },
+    ...(signedIn
+      ? [
+          { label: "My Listings", href: "/my-listings" },
+          { label: "Messages", href: "/messages" },
+          {
+            label: "Notifications",
+            href: "/notifications",
+            badge: unreadCount,
+          },
+          {
+            label: isVerified ? "Verified account" : "Get Verified",
+            href: "/verification",
+            highlight: !isVerified,
+          },
+        ]
+      : []),
+  ];
+
   return (
     <header className="site-header">
-      <Link className="brand" href="/">
-        <span className="brand-mark">
-          <i />
-          <i />
-        </span>
-        Backrise
-      </Link>
+      <div className="header-inner">
+        <Link
+          className="brand"
+          href="/"
+          aria-label="Backrise homepage"
+          onClick={() => setMenuOpen(false)}
+        >
+          <span className="brand-mark" aria-hidden="true">
+            <i />
+            <i />
+          </span>
+          <span>Backrise</span>
+        </Link>
 
-      <nav>
-        <Link href="/discover">Discover</Link>
-        <Link href="/post">I have an idea</Link>
-        <Link href="/post?type=offer">I&apos;m looking to invest</Link>
-
-        {signedIn && (
-          <>
-            <Link href="/my-listings">My Listings</Link>
-            <Link href="/messages">Messages</Link>
-
-            <Link href="/notifications" className="notification-nav-link">
-              Notifications
-              {unreadCount > 0 && (
+        <nav className="primary-nav" aria-label="Main navigation">
+          {navigationItems.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={item.highlight ? "nav-highlight" : ""}
+            >
+              {item.label}
+              {item.badge !== undefined && item.badge > 0 && (
                 <span className="notification-badge">
-                  {unreadCount > 99 ? "99+" : unreadCount}
+                  {item.badge > 99 ? "99+" : item.badge}
                 </span>
               )}
             </Link>
+          ))}
+        </nav>
 
-            <Link
-              href="/verification"
-              className={isVerified ? "verified" : "signin"}
-            >
-              {isVerified ? "✓ Verified" : "Get Verified"}
-            </Link>
-          </>
-        )}
-      </nav>
-
-      <div className="header-actions">
-        {!checkingSession && (
-          <>
-            {signedIn ? (
+        <div className="header-actions">
+          {!checkingSession && (
+            signedIn ? (
               <>
-                <Link href="/profile" className="signin">
+                <Link href="/profile" className="header-account-link">
                   My profile
                 </Link>
 
-                <Link href="/settings" className="signin">
+                <Link href="/settings" className="header-account-link">
                   Settings
                 </Link>
 
                 <button
                   type="button"
-                  className="button button-dark"
+                  className="button button-dark header-signout"
                   onClick={handleSignOut}
                   disabled={signingOut}
                 >
@@ -198,7 +238,7 @@ export default function Header() {
               </>
             ) : (
               <>
-                <Link href="/login" className="signin">
+                <Link href="/login" className="header-login">
                   Sign in
                 </Link>
 
@@ -206,10 +246,104 @@ export default function Header() {
                   Join free
                 </Link>
               </>
+            )
+          )}
+
+          <button
+            type="button"
+            className={`menu-toggle ${menuOpen ? "is-open" : ""}`}
+            aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-primary-menu"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {menuOpen ? (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
             )}
-          </>
-        )}
+          </button>
+        </div>
       </div>
+
+      {menuOpen && (
+        <>
+          <button
+            type="button"
+            className="menu-backdrop"
+            aria-label="Close navigation menu"
+            onClick={() => setMenuOpen(false)}
+          />
+
+          <div
+            className="mobile-menu-panel"
+            id="mobile-primary-menu"
+          >
+            <nav className="mobile-primary-nav" aria-label="Mobile navigation">
+              {navigationItems.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMenuOpen(false)}
+                  className={item.highlight ? "nav-highlight" : ""}
+                >
+                  <span>{item.label}</span>
+
+                  {item.badge !== undefined && item.badge > 0 && (
+                    <span className="notification-badge">
+                      {item.badge > 99 ? "99+" : item.badge}
+                    </span>
+                  )}
+                </Link>
+              ))}
+            </nav>
+
+            <div className="mobile-menu-account">
+              {signedIn ? (
+                <>
+                  <Link href="/profile" onClick={() => setMenuOpen(false)}>
+                    My profile
+                  </Link>
+
+                  <Link href="/settings" onClick={() => setMenuOpen(false)}>
+                    Settings
+                  </Link>
+
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    disabled={signingOut}
+                  >
+                    {signingOut ? "Signing out..." : "Sign out"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link href="/login" onClick={() => setMenuOpen(false)}>
+                    Sign in
+                  </Link>
+
+                  <Link
+                    href="/register"
+                    className="button button-dark"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    Join Backrise free
+                  </Link>
+                </>
+              )}
+            </div>
+
+            <p className="mobile-menu-tagline">
+              Ideas meet capital. Ambition meets opportunity.
+            </p>
+          </div>
+        </>
+      )}
     </header>
   );
 }

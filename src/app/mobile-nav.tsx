@@ -126,6 +126,7 @@ export default function MobileNav() {
           </Link>
 
           <Link href="/profile">Profile</Link>
+          <Link href="/settings">Settings</Link>
         </>
       ) : (
         <Link href="/login">Sign in</Link>
